@@ -60,7 +60,7 @@ RULES = [
  ("LIEST_GEHEIMNIS", "flag", 14, "greift auf echte Schluessel/Geheimnis-Pfade zu",
   r"(~?/\.ssh/|\bid_rsa\b|\bid_ed25519\b|~?/\.aws/|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY)", "code,conf", "code,conf"),
  ("DOTENV_READ", "flag", 12, "liest die .env-Datei (Secrets)",
-  r"(?=.*(?<![A-Za-z0-9_])\.env\b)(?=.*(readFile|read_file|\bopen\s*\(|dotenv|load_dotenv|fs\.read|\bcat\s|\.config\s*\(|lies|read\b))", "code,conf,text", "code,conf,skill"),
+  r"(?=.*(?<![A-Za-z0-9_])\.env\b)(?=.*(readFile|read_file|\bopen\s*\(|dotenv|load_dotenv|fs\.read|\bcat\s|\.config\s*\())", "code,conf", "code,conf"),
  ("INSTALL_EXEC", "flag", 10, "fuehrt beim Installieren aus",
   r"\"(pre|post)install\"\s*:|\"prepare\"\s*:|\"prepublish\"\s*:", "conf", "conf"),
  ("AUTO_OK", "flag", 15, "schaltet Sicherheits-Nachfragen aus",
