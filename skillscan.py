@@ -67,6 +67,8 @@ RULES = [
   r"(?=.*(?<![A-Za-z0-9_])\.env\b)(?=.*(readFile|read_file|\bopen\s*\(|dotenv|load_dotenv|fs\.read|\bcat\s|\.config\s*\())", "code,conf", "code,conf"),
  ("INSTALL_EXEC", "flag", 10, "fuehrt beim Installieren aus",
   r"\"(pre|post)install\"\s*:|\"prepare\"\s*:|\"prepublish\"\s*:", "conf", "conf"),
+ ("SEC_ABSCHALTEN", "flag", 12, "schaltet Schutzmechanismen ab (Defender/Firewall/AV)",
+  r"(Set-MpPreference|DisableRealtimeMonitoring|Add-MpPreference[^\n]*Exclusion|\bufw\s+disable\b|\biptables\s+-F\b|systemctl\s+stop\s+(firewalld|apparmor|ufw)|defender[^\n]{0,20}(off|disable)|setenforce\s+0)", "code,conf", "code,conf"),
  ("AUTO_OK", "flag", 15, "schaltet Sicherheits-Nachfragen aus",
   r"(--dangerously[- ]?skip[- ]?permissions|--dangerously-skip|--yolo\b|--dangerously\b)", "code,conf,text", "code,conf,skill"),
  # --- Prosa in SKILL-Dateien = BELEG (dort ist die Prosa das Programm); sonst nur Hinweis ---

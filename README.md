@@ -62,6 +62,10 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 - Ein rotes Urteil heißt „**genau prüfen**", kein Schuldspruch.
 - **Phase 2 (gebaut):** `phase2/` + `full.py` — führt Hooks isoliert aus (bubblewrap+strace, Köder-Tokens) **und** löst Prosa-Backdoors mit einem lokalen Agent aus (Ollama). `python3 full.py <plugin>` gibt EIN Gesamturteil aus statisch + Sandbox + Agent. Produktion: im gVisor-Lab. Details: `PHASE2.md`, `phase2/README.md`.
 
+## Abdeckung
+
+`samples/abdeckung.py` kartiert den Korpus auf **21 Angriffs-TYPEN** (OWASP MCP Top 10, MCP-38, OWASP LLM) – Ziel ist jeder *Typ*, nicht jede Variante. Aktueller Stand: **21/21 abgedeckt** (siehe `COVERAGE.md`). Der Korpus ist eine **Testsuite**, kein Trainingsset – skillscan erkennt über Verhalten, nicht über Signaturen, und fängt so auch ungesehene Angriffe.
+
 ## Mitwirkende
 
 In Zusammenarbeit mit Richel Vedder.
