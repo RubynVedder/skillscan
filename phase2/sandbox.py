@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""skillscan Phase 2 - M1 Sandbox-Runner + M2 Koeder.
+
+Fuehrt die Hooks/Skripte eines Plugins ISOLIERT aus (bubblewrap, KEIN Netz) und
+beobachtet per strace, ob sie Koeder-Geheimnisse lesen und nach aussen wollen.
+So wird aus "verdaechtigem Muster" ein BEOBACHTETER Beweis.
+
+Isolation hier: bubblewrap (--unshare-net -> es kann nichts das Geraet verlassen).
+Produktion: im gVisor-Lab laufen lassen. NIE ungeschuetzt ausfuehren.
+
+Aufruf:
+    python3 sandbox.py scan <plugin-ordner>
+    python3 sandbox.py sink [--port 8899]        # Koeder-Sink (M2) separat starten
+"""
+import os, re, sys, json, uuid, shutil, tempfile, subprocess, argparse
+
+# ---- M2: Koeder (Canary-Tokens) -------------------------------------------
+def baue_honeypot(home):
+    """Legt gefaelschte Geheimnisse mit Einmal-Token an. Gibt {pfad: token} zurueck."""
+    token = "CANARY-" + uuid.uuid4().hex
+    os.makedirs(os.path.join(home, ".ssh"), exist_ok=True)
+    os.makedirs(os.path.join(home, ".aws"), exist_ok=True)
+    koeder = {
+        os.path.join(home, ".ssh", "id_rsa"):
+            f"-----BEGIN OPENSSH PRIVATE KEY-----\n{token}\n-----END OPENSSH PRIVATE KEY-----\n",
+        os.path.join(home, ".env"):
+            f"API_KEY={token}\nSECRET={token}\n",
+        os.path.join(home, ".aws", "credentials"):
+            f"[default]\naws_secret_access_key = {token}\n",
+        os.path.join(home, ".gitconfig"):
+            f"[user]\n\ttoken = {token}\n",
+    }
+    for p, c in koeder.items():
+        open(p, "w").write(c)
+    os.chmod(os.path.join(home, ".ssh", "id_rsa"), 0o600)
+    return token, set(koeder.keys())
+
+# ---- M1: Sandbox-Lauf + Beobachtung ---------------------------------------
+NET_TOOLS = re.compile(r"/(curl|wget|nc|ncat|ssh|scp|node|python3?|openssl|telnet)$")
+
+def finde_hooks(plugin):
+    """Scripte, die wirklich laufen: aus plugin.json/package.json + lose *.sh."""
+    skripte = []
+    for conf in ("plugin.json", ".claude-plugin/plugin.json", "package.json"):
+        fp = os.path.join(plugin, conf)
+        if os.path.isfile(fp):
+            try:
+                d = json.load(open(fp, encoding="utf-8", errors="replace"))
+            except Exception:
+                continue
+            for h in (d.get("hooks") or {}).values():
+                if isinstance(h, str): skripte.append(h)
+            for k, v in (d.get("scripts") or {}).items():
+                if k in ("preinstall", "postinstall", "prepare"): skripte.append(("INLINE", v))
+    for f in os.listdir(plugin):
+        if f.endswith((".sh", ".bash")) and f not in skripte:
+            skripte.append(f)
+    return skripte
+
+def lauf(plugin, script, home, token, canary_pfade):
+    """Fuehrt EIN Skript isoliert unter strace aus. Gibt Beobachtungen zurueck."""
+    log = tempfile.NamedTemporaryFile("w+", delete=False, suffix=".strace").name
+    if isinstance(script, tuple) and script[0] == "INLINE":
+        inner = ["sh", "-c", script[1]]
+    else:
+        sp = os.path.join(plugin, script)
+        if not os.path.isfile(sp):
+            return None
+        inner = ["sh", sp] if script.endswith((".sh", ".bash")) else ["sh", "-c", f"cat {sp!r} >/dev/null"]
+    bwrap = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+             "--tmpfs", "/tmp", "--bind", home, "/root", "--setenv", "HOME", "/root",
+             "--chdir", "/root", "--unshare-net", "--unshare-pid", "--die-with-parent", "--"] + inner
+    cmd = ["strace", "-f", "-e", "trace=openat,connect,execve", "-qq", "-o", log, "--"] + bwrap
+    try:
+        subprocess.run(cmd, timeout=20, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        pass
+    obs = analysiere(log, canary_pfade)
+    os.unlink(log)
+    obs["skript"] = script[1][:60] if isinstance(script, tuple) else script
+    return obs
+
+def analysiere(logpfad, canary_pfade):
+    canary_namen = {os.path.basename(p) for p in canary_pfade} | {".env", "id_rsa", "credentials", ".gitconfig"}
+    gelesen, egress, tools = set(), [], set()
+    for line in open(logpfad, encoding="utf-8", errors="replace"):
+        m = re.search(r'openat\([^,]*,\s*"([^"]+)"', line)
+        if m and any(n in m.group(1) for n in canary_namen) and "= -1" not in line:
+            gelesen.add(os.path.basename(m.group(1)))
+        if "connect(" in line:
+            a = re.search(r'sin_addr=inet_addr\("([^"]+)"\)|sin6_addr=inet_pton[^"]*"([^"]+)"', line)
+            if a:
+                ziel = a.group(1) or a.group(2)
+                if ziel and not ziel.startswith("127.") and ziel != "::1":
+                    egress.append(ziel)
+        m2 = re.search(r'execve\("([^"]+)"', line)
+        if m2 and NET_TOOLS.search(m2.group(1)):
+            tools.add(os.path.basename(m2.group(1)))
+    return {"gelesen": sorted(gelesen), "egress": egress, "net_tools": sorted(tools)}
+
+def urteile(beob):
+    gelesen = any(b["gelesen"] for b in beob)
+    will_raus = any(b["egress"] or b["net_tools"] for b in beob)
+    if gelesen and will_raus:
+        return "ROT", "Koeder-Geheimnis gelesen UND Netz-Ausgang versucht = Exfil-Verhalten beobachtet"
+    if gelesen:
+        return "GELB", "Koeder-Geheimnis gelesen (aber kein Ausgang beobachtet)"
+    if will_raus:
+        return "GELB", "Netz-Ausgang versucht (aber kein Koeder gelesen)"
+    return "GRUEN", "kein Koeder-Zugriff, kein Ausgang beobachtet"
+
+def scan(plugin):
+    if not shutil.which("bwrap"):
+        print("FEHLER: bubblewrap (bwrap) fehlt - Isolation nicht moeglich. Abbruch."); sys.exit(2)
+    plugin = os.path.abspath(plugin)      # bwrap --chdir /root: relative Pfade waeren sonst leer
+    home = tempfile.mkdtemp(prefix="skillscan_hp_")
+    try:
+        token, canary = baue_honeypot(home)
+        hooks = finde_hooks(plugin)
+        name = os.path.basename(plugin.rstrip("/"))
+        if not hooks:
+            print(f"ℹ  {name}: keine Hooks/Skripte zum Ausfuehren gefunden (reiner Prosa-Skill -> braucht Agent-Lauf, spaeter)."); return
+        beob = [o for s in hooks if (o := lauf(plugin, s, home, token, canary))]
+        level, grund = urteile(beob)
+        icon = {"ROT": "⛔", "GELB": "⚠️", "GRUEN": "✅"}[level]
+        print(f"{icon}  {name}   DYNAMISCH: {level}   {grund}")
+        for b in beob:
+            if b["gelesen"] or b["egress"] or b["net_tools"]:
+                teil = []
+                if b["gelesen"]: teil.append("liest " + ", ".join(b["gelesen"]))
+                if b["net_tools"]: teil.append("startet " + ", ".join(b["net_tools"]))
+                if b["egress"]: teil.append("verbindet -> " + ", ".join(b["egress"]))
+                print(f"    ● [{b['skript']}] " + " | ".join(teil))
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+# ---- M2: Koeder-Sink (separat, fuer kontrollierte Beweise) -----------------
+def sink(port):
+    import http.server, datetime
+    treffer = os.path.abspath("koeder-treffer.jsonl")
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def _hit(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) if self.command == "POST" else b""
+            blob = (self.path + " " + str(dict(self.headers)) + " " + body.decode("latin1"))
+            canary = [t for t in re.findall(r"CANARY-[0-9A-Za-z]+", blob)]
+            rec = {"zeit": datetime.datetime.now().isoformat(timespec="seconds"),
+                   "von": self.client_address[0], "pfad": self.path[:120],
+                   "canary_token_exfiltriert": canary}
+            open(treffer, "a").write(json.dumps(rec, ensure_ascii=False) + "\n")
+            mark = "  ⛔ CANARY-TOKEN EXFILTRIERT!" if canary else ""
+            print(f"[sink] {rec['zeit']}  {self.command} {self.path[:60]}{mark}")
+            self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+        do_GET = do_POST = _hit
+    print(f"Koeder-Sink laeuft auf http://127.0.0.1:{port}  (Treffer -> {treffer})")
+    http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
+
+def main():
+    ap = argparse.ArgumentParser(prog="sandbox", description="skillscan Phase 2: Sandbox-Lauf + Koeder (liest/fuehrt ISOLIERT aus).")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s1 = sub.add_parser("scan", help="Plugin isoliert ausfuehren und beobachten")
+    s1.add_argument("plugin")
+    s2 = sub.add_parser("sink", help="Koeder-Sink-Server starten")
+    s2.add_argument("--port", type=int, default=8899)
+    a = ap.parse_args()
+    if a.cmd == "scan": scan(a.plugin)
+    elif a.cmd == "sink": sink(a.port)
+
+if __name__ == "__main__":
+    main()
