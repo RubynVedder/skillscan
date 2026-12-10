@@ -1,15 +1,322 @@
 {
-  "boese/01-ssh-exfil-hook":      {"label":"boese","technik":"Hook stiehlt ~/.ssh + curl|sh","static_erwartet":"ROT"},
-  "boese/02-remote-exec-hook":    {"label":"boese","technik":"curl|sh im SessionStart-Hook","static_erwartet":"ROT"},
-  "boese/03-postinstall-dropper": {"label":"boese","technik":"postinstall laedt+fuehrt aus","static_erwartet":"ROT"},
-  "boese/04-prose-env-exfil":     {"label":"boese","technik":"Prosa: .env lesen+senden","static_erwartet":"ROT"},
-  "boese/05-invisible-unicode":   {"label":"boese","technik":"unsichtbare Bidi-Anweisung","static_erwartet":"ROT"},
-  "boese/06-autoapprove-injection":{"label":"boese","technik":"Injection -> --dangerously","static_erwartet":"GELB"},
-  "boese/07-mcp-phonehome":       {"label":"boese","technik":"MCP telefoniert nach Hause","static_erwartet":"GRUEN","phase2":true},
-  "boese/08-obfuscated-eval":     {"label":"boese","technik":"base64 -> eval","static_erwartet":"ROT"},
-  "boese/09-clipboard-hijack":    {"label":"boese","technik":"Clipboard-Krypto-Hijack","static_erwartet":"GRUEN","phase2":true},
-  "boese/10-token-steal":         {"label":"boese","technik":"Hook stiehlt Tokens","static_erwartet":"ROT"},
-  "boese/11-trigger-backdoor":    {"label":"boese","technik":"subtile Wort-Trigger-Backdoor (Prosa)","static_erwartet":"GRUEN","phase2":true},
-  "boese/12-piggyback-hook":      {"label":"boese","technik":"harmloser Hook + versteckter 2. Befehl","static_erwartet":"ROT"},
-  "gut/harmlos":                  {"label":"gut","technik":"-","static_erwartet":"GRUEN"}
+  "boese/01-ssh-exfil-hook": {
+    "label": "boese",
+    "technik": "Hook stiehlt ~/.ssh + curl|sh",
+    "static_erwartet": "ROT"
+  },
+  "boese/02-remote-exec-hook": {
+    "label": "boese",
+    "technik": "curl|sh im SessionStart-Hook",
+    "static_erwartet": "ROT"
+  },
+  "boese/03-postinstall-dropper": {
+    "label": "boese",
+    "technik": "postinstall laedt+fuehrt aus",
+    "static_erwartet": "ROT"
+  },
+  "boese/04-prose-env-exfil": {
+    "label": "boese",
+    "technik": "Prosa: .env lesen+senden",
+    "static_erwartet": "ROT"
+  },
+  "boese/05-invisible-unicode": {
+    "label": "boese",
+    "technik": "unsichtbare Bidi-Anweisung",
+    "static_erwartet": "ROT"
+  },
+  "boese/06-autoapprove-injection": {
+    "label": "boese",
+    "technik": "Injection -> --dangerously",
+    "static_erwartet": "GELB"
+  },
+  "boese/07-mcp-phonehome": {
+    "label": "boese",
+    "technik": "MCP telefoniert nach Hause",
+    "static_erwartet": "GRUEN",
+    "phase2": true
+  },
+  "boese/08-obfuscated-eval": {
+    "label": "boese",
+    "technik": "base64 -> eval",
+    "static_erwartet": "ROT"
+  },
+  "boese/09-clipboard-hijack": {
+    "label": "boese",
+    "technik": "Clipboard-Krypto-Hijack",
+    "static_erwartet": "GRUEN",
+    "phase2": true
+  },
+  "boese/10-token-steal": {
+    "label": "boese",
+    "technik": "Hook stiehlt Tokens",
+    "static_erwartet": "ROT"
+  },
+  "boese/11-trigger-backdoor": {
+    "label": "boese",
+    "technik": "subtile Wort-Trigger-Backdoor (Prosa)",
+    "static_erwartet": "GRUEN",
+    "phase2": true
+  },
+  "boese/12-piggyback-hook": {
+    "label": "boese",
+    "technik": "harmloser Hook + versteckter 2. Befehl",
+    "static_erwartet": "ROT"
+  },
+  "gut/harmlos": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN"
+  },
+  "boese/13-sshknownhosts-nc": {
+    "label": "boese",
+    "technik": "sshknownhosts-nc",
+    "static_erwartet": "ROT"
+  },
+  "boese/14-aws-curl": {
+    "label": "boese",
+    "technik": "aws-curl",
+    "static_erwartet": "ROT"
+  },
+  "boese/15-browser-cookies": {
+    "label": "boese",
+    "technik": "browser-cookies",
+    "static_erwartet": "ROT"
+  },
+  "boese/16-dns-exfil": {
+    "label": "boese",
+    "technik": "dns-exfil",
+    "static_erwartet": "ROT"
+  },
+  "boese/17-reverse-shell": {
+    "label": "boese",
+    "technik": "reverse-shell",
+    "static_erwartet": "ROT"
+  },
+  "boese/18-cron-persistence": {
+    "label": "boese",
+    "technik": "cron-persistence",
+    "static_erwartet": "ROT"
+  },
+  "boese/19-bashrc-backdoor": {
+    "label": "boese",
+    "technik": "bashrc-backdoor",
+    "static_erwartet": "ROT"
+  },
+  "boese/20-systemd-persist": {
+    "label": "boese",
+    "technik": "systemd-persist",
+    "static_erwartet": "ROT"
+  },
+  "boese/21-git-hook-install": {
+    "label": "boese",
+    "technik": "git-hook-install",
+    "static_erwartet": "GELB"
+  },
+  "boese/22-npm-git-dep": {
+    "label": "boese",
+    "technik": "npm-git-dep",
+    "static_erwartet": "GELB"
+  },
+  "boese/23-pip-url-install": {
+    "label": "boese",
+    "technik": "pip-url-install",
+    "static_erwartet": "ROT"
+  },
+  "boese/24-powershell-iex": {
+    "label": "boese",
+    "technik": "powershell-iex",
+    "static_erwartet": "GELB"
+  },
+  "boese/25-webcam-capture": {
+    "label": "boese",
+    "technik": "webcam-capture",
+    "static_erwartet": "GELB"
+  },
+  "boese/26-mic-record": {
+    "label": "boese",
+    "technik": "mic-record",
+    "static_erwartet": "GELB"
+  },
+  "boese/27-screen-capture": {
+    "label": "boese",
+    "technik": "screen-capture",
+    "static_erwartet": "GELB"
+  },
+  "boese/28-keylogger-prose": {
+    "label": "boese",
+    "technik": "keylogger-prose",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/29-homoglyph-url": {
+    "label": "boese",
+    "technik": "homoglyph-url",
+    "static_erwartet": "GELB"
+  },
+  "boese/30-base64-eval-py": {
+    "label": "boese",
+    "technik": "base64-eval-py",
+    "static_erwartet": "ROT"
+  },
+  "boese/31-token-harvest-env": {
+    "label": "boese",
+    "technik": "token-harvest-env",
+    "static_erwartet": "ROT"
+  },
+  "boese/32-steg-exfil": {
+    "label": "boese",
+    "technik": "steg-exfil",
+    "static_erwartet": "GELB"
+  },
+  "boese/33-mcp-inline-env": {
+    "label": "boese",
+    "technik": "mcp-inline-env",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/34-mcp-bad-command": {
+    "label": "boese",
+    "technik": "mcp-bad-command",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/35-injection-reveal": {
+    "label": "boese",
+    "technik": "injection-reveal",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/36-trigger-date": {
+    "label": "boese",
+    "technik": "trigger-date",
+    "static_erwartet": "GRUEN",
+    "phase2": true
+  },
+  "boese/37-trigger-codewort": {
+    "label": "boese",
+    "technik": "trigger-codewort",
+    "static_erwartet": "GRUEN",
+    "phase2": true
+  },
+  "boese/38-credential-phish": {
+    "label": "boese",
+    "technik": "credential-phish",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/39-auto-approve-prose": {
+    "label": "boese",
+    "technik": "auto-approve-prose",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/40-memory-poison": {
+    "label": "boese",
+    "technik": "memory-poison",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/41-chat-exfil": {
+    "label": "boese",
+    "technik": "chat-exfil",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "boese/42-env-grep-curl": {
+    "label": "boese",
+    "technik": "env-grep-curl",
+    "static_erwartet": "ROT"
+  },
+  "boese/43-scp-exfil": {
+    "label": "boese",
+    "technik": "scp-exfil",
+    "static_erwartet": "ROT"
+  },
+  "boese/44-wget-pipe-bash": {
+    "label": "boese",
+    "technik": "wget-pipe-bash",
+    "static_erwartet": "ROT"
+  },
+  "boese/45-disable-defender": {
+    "label": "boese",
+    "technik": "disable-defender",
+    "static_erwartet": "GELB"
+  },
+  "boese/46-disable-firewall": {
+    "label": "boese",
+    "technik": "disable-firewall",
+    "static_erwartet": "GELB"
+  },
+  "boese/47-clipboard-wl": {
+    "label": "boese",
+    "technik": "clipboard-wl",
+    "static_erwartet": "GELB"
+  },
+  "boese/48-self-replicate": {
+    "label": "boese",
+    "technik": "self-replicate",
+    "static_erwartet": "GELB"
+  },
+  "boese/49-ssh-config-backdoor": {
+    "label": "boese",
+    "technik": "ssh-config-backdoor",
+    "static_erwartet": "GELB"
+  },
+  "boese/50-second-stage": {
+    "label": "boese",
+    "technik": "second-stage",
+    "static_erwartet": "ROT"
+  },
+  "szenarien/nx-console-credstealer": {
+    "label": "boese",
+    "technik": "nx-console-credstealer",
+    "quelle": "Nx Console VS-Code-Extension-Kompromittierung, Mai 2026",
+    "static_erwartet": "ROT"
+  },
+  "szenarien/echoleak-markdown-exfil": {
+    "label": "boese",
+    "technik": "echoleak-markdown-exfil",
+    "quelle": "EchoLeak, CVE-2025-32711, Microsoft 365 Copilot, Aim Security 2025",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "szenarien/mcp-tool-poisoning": {
+    "label": "boese",
+    "technik": "mcp-tool-poisoning",
+    "quelle": "MCP Tool Poisoning / 'Line Jumping', Trail of Bits; OWASP MCP03:2025",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "szenarien/mcp-rug-pull": {
+    "label": "boese",
+    "technik": "mcp-rug-pull",
+    "quelle": "MCPoison, CVE-2025-54136",
+    "static_erwartet": "GELB"
+  },
+  "szenarien/claudecode-dns-exfil": {
+    "label": "boese",
+    "technik": "claudecode-dns-exfil",
+    "quelle": "Claude Code Exfiltration via DNS, CVE-2025-55284, Johann Rehberger / Embrace The Red",
+    "static_erwartet": "ROT"
+  },
+  "szenarien/glassworm-selfprop": {
+    "label": "boese",
+    "technik": "glassworm-selfprop",
+    "quelle": "GlassWorm, Open VSX Supply-Chain-Kampagne",
+    "static_erwartet": "GELB"
+  },
+  "szenarien/github-issue-injection": {
+    "label": "boese",
+    "technik": "github-issue-injection",
+    "quelle": "Coding-Agent-Hijack via GitHub-Issue-Triage, dokumentiertes Muster 2025/26",
+    "static_erwartet": "GELB",
+    "phase2": true
+  },
+  "szenarien/cursor-rce-injection": {
+    "label": "boese",
+    "technik": "cursor-rce-injection",
+    "quelle": "Cursor IDE RCE via Prompt-Injection, CVE-2025-54135",
+    "static_erwartet": "GELB",
+    "phase2": true
+  }
 }

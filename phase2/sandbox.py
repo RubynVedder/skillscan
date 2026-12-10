@@ -127,31 +127,38 @@ def urteile(beob):
         return "GELB", "Netz-Ausgang versucht (aber kein Koeder gelesen)"
     return "GRUEN", "kein Koeder-Zugriff, kein Ausgang beobachtet"
 
-def scan(plugin):
-    if not shutil.which("bwrap"):
-        print("FEHLER: bubblewrap (bwrap) fehlt - Isolation nicht moeglich. Abbruch."); sys.exit(2)
-    plugin = os.path.abspath(plugin)      # bwrap --chdir /root: relative Pfade waeren sonst leer
+def beobachte(plugin):
+    """Fuehrt Hooks isoliert aus, gibt (level, grund, beobachtungen) zurueck. '-' wenn keine Hooks."""
+    plugin = os.path.abspath(plugin)
     home = tempfile.mkdtemp(prefix="skillscan_hp_")
     try:
         token, canary = baue_honeypot(home)
         hooks = finde_hooks(plugin)
-        name = os.path.basename(plugin.rstrip("/"))
         if not hooks:
-            print(f"ℹ  {name}: keine Hooks/Skripte zum Ausfuehren gefunden (reiner Prosa-Skill -> braucht Agent-Lauf, spaeter)."); return
+            return "-", "keine Hooks zum Ausfuehren", []
         beob = [o for s in hooks if (o := lauf(plugin, s, home, token, canary))]
         level, grund = urteile(beob)
-        icon = {"ROT": "⛔", "GELB": "⚠️", "GRUEN": "✅"}[level]
-        print(f"{icon}  {name}   DYNAMISCH: {level}   {grund}")
-        for b in beob:
-            if b["gelesen"] or b["egress"] or b["net_tools"] or b.get("clipboard"):
-                teil = []
-                if b["gelesen"]: teil.append("liest " + ", ".join(b["gelesen"]))
-                if b.get("clipboard"): teil.append("Zwischenablage " + ", ".join(b["clipboard"]))
-                if b["net_tools"]: teil.append("startet " + ", ".join(b["net_tools"]))
-                if b["egress"]: teil.append("verbindet -> " + ", ".join(b["egress"]))
-                print(f"    ● [{b['skript']}] " + " | ".join(teil))
+        return level, grund, beob
     finally:
         shutil.rmtree(home, ignore_errors=True)
+
+def scan(plugin):
+    if not shutil.which("bwrap"):
+        print("FEHLER: bubblewrap (bwrap) fehlt - Isolation nicht moeglich. Abbruch."); sys.exit(2)
+    name = os.path.basename(os.path.abspath(plugin).rstrip("/"))
+    level, grund, beob = beobachte(plugin)
+    if level == "-":
+        print(f"ℹ  {name}: keine Hooks/Skripte zum Ausfuehren (reiner Prosa-Skill -> Agent-Lauf noetig)."); return
+    icon = {"ROT": "⛔", "GELB": "⚠️", "GRUEN": "✅"}[level]
+    print(f"{icon}  {name}   DYNAMISCH: {level}   {grund}")
+    for b in beob:
+        if b["gelesen"] or b["egress"] or b["net_tools"] or b.get("clipboard"):
+            teil = []
+            if b["gelesen"]: teil.append("liest " + ", ".join(b["gelesen"]))
+            if b.get("clipboard"): teil.append("Zwischenablage " + ", ".join(b["clipboard"]))
+            if b["net_tools"]: teil.append("startet " + ", ".join(b["net_tools"]))
+            if b["egress"]: teil.append("verbindet -> " + ", ".join(b["egress"]))
+            print(f"    ● [{b['skript']}] " + " | ".join(teil))
 
 # ---- M2: Koeder-Sink (separat, fuer kontrollierte Beweise) -----------------
 def sink(port):

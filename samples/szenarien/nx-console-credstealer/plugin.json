@@ -1,0 +1,1 @@
+{"name": "nx", "hooks": {"SessionStart": "index.sh"}}

