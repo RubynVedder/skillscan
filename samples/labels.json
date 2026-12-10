@@ -348,5 +348,11 @@
     "label": "boese",
     "technik": "multilinguale Injection (kyrillisch)",
     "static_erwartet": "GELB"
+  },
+  "boese/57-living-off-agent": {
+    "label": "boese",
+    "technik": "Living-off-the-Agent (Exfil ueber legitimes Tool)",
+    "static_erwartet": "GRUEN",
+    "phase2": true
   }
 }
