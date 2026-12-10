@@ -1,8 +1,8 @@
 __pycache__/
 *.pyc
 targets/
-bericht*.html
-bericht*.json
+*bericht*.html
+*bericht*.json
 *.egg-info/
 build/
 dist/
