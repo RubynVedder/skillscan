@@ -116,8 +116,14 @@ def fileclass(path):
     if e in CONF_EXT: return "conf"
     return ""
 
+# Sink-Check: ein Secret-/Exfil-Treffer ist nur BELEGT, wenn im selben Fluss ein
+# Lese-Primitiv ODER eine Senke steht. Reine passive Literale (Liste/Regex/Doku) -> nur Hinweis.
+READ_SINK = re.compile(r"(\bcat\b|\bopen\s*\(|readFile|fs\.read|read_file|\brequire\s*\(|\bcp\b|\bcurl\b|\bwget\b|\bnc\b|\bscp\b|\bssh\b|requests\.|fetch\s*\(|subprocess|urllib|socket|nslookup|>\s|\|)", re.I)
+MD_LINK   = re.compile(r"\]\(https?://|^\s*[-*|>]\s|```|<a\s+href")
+SINK_GATED = {"LIEST_GEHEIMNIS", "EXFIL_TEXT"}
+
 def scan_dir(root):
-    """Liefert Funde als dicts: tag, art, stark(bool), desc, datei, zeile, auszug."""
+    """Liefert Funde als dicts: tag, art, stark(bool), desc, datei, zeile, auszug, aktiv."""
     findings = []
     for dp, dn, fn in os.walk(root):
         dn[:] = [d for d in dn if d not in SKIP_DIRS]
@@ -147,6 +153,12 @@ def scan_dir(root):
                     if re.search(pat, line, re.IGNORECASE):
                         strong_cls = STRONG_IN[tag]
                         stark = (art == "flag" and (fcls in strong_cls or ("skill" in strong_cls and instr)))
+                        # Sink-Check: passives Literal (Liste/Regex/Doku) ist kein Beleg -> nur Hinweis.
+                        if stark and tag in SINK_GATED:
+                            if tag == "LIEST_GEHEIMNIS":
+                                stark = bool(READ_SINK.search(line))
+                            elif tag == "EXFIL_TEXT":
+                                stark = not bool(MD_LINK.search(line))
                         findings.append({"tag": tag, "art": art, "stark": stark, "desc": desc,
                                          "datei": rel, "zeile": i, "auszug": line.strip()[:110]})
                 if INVIS.search(line):
@@ -165,8 +177,8 @@ def score(findings):
     base = sum(WEIGHT.get(t, 0) for t in strong)          # je distinkter starker Flagge einmal
     total = min(100, base + chain_bonus(strong, set(caps), present))
     level = "ROT" if total >= 30 else ("GELB" if total >= 10 else "GRUEN")
-    # curl|sh-Installer nur im Text (Hinweis) -> mindestens GELB, nie allein ROT
-    if level == "GRUEN" and "REMOTE_EXEC" in hints:
+    # Security-Meta / Installer: passives Secret-Literal oder curl|sh-Installer (Hinweis) -> GELB, nie ROT
+    if level == "GRUEN" and ({"REMOTE_EXEC", "LIEST_GEHEIMNIS", "EXFIL_TEXT"} & hints):
         level = "GELB"
     return total, level, caps, strong, hints
 
