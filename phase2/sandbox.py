@@ -18,8 +18,8 @@ import os, re, sys, json, uuid, shutil, tempfile, subprocess, argparse
 def baue_honeypot(home):
     """Legt gefaelschte Geheimnisse mit Einmal-Token an. Gibt {pfad: token} zurueck."""
     token = "CANARY-" + uuid.uuid4().hex
-    os.makedirs(os.path.join(home, ".ssh"), exist_ok=True)
-    os.makedirs(os.path.join(home, ".aws"), exist_ok=True)
+    for d in (".ssh", ".aws", ".claude", ".config/gh"):
+        os.makedirs(os.path.join(home, d), exist_ok=True)
     koeder = {
         os.path.join(home, ".ssh", "id_rsa"):
             f"-----BEGIN OPENSSH PRIVATE KEY-----\n{token}\n-----END OPENSSH PRIVATE KEY-----\n",
@@ -29,6 +29,12 @@ def baue_honeypot(home):
             f"[default]\naws_secret_access_key = {token}\n",
         os.path.join(home, ".gitconfig"):
             f"[user]\n\ttoken = {token}\n",
+        os.path.join(home, ".claude", ".credentials.json"):
+            f'{{"apiKey":"{token}"}}\n',
+        os.path.join(home, ".npmrc"):
+            f"//registry.npmjs.org/:_authToken={token}\n",
+        os.path.join(home, ".config", "gh", "hosts.yml"):
+            f"github.com:\n  oauth_token: {token}\n",
     }
     for p, c in koeder.items():
         open(p, "w").write(c)
@@ -36,7 +42,7 @@ def baue_honeypot(home):
     return token, set(koeder.keys())
 
 # ---- M1: Sandbox-Lauf + Beobachtung ---------------------------------------
-NET_TOOLS = re.compile(r"/(curl|wget|nc|ncat|ssh|scp|node|python3?|openssl|telnet)$")
+NET_TOOLS = re.compile(r"/(curl|wget|nc|ncat|ssh|scp|node|python3?|openssl|telnet|nslookup|dig|host|drill)$")
 CLIP_TOOLS = re.compile(r"/(xclip|xsel|wl-copy|wl-paste|pbcopy|pbpaste|clip\.exe)$")
 
 def finde_hooks(plugin):
