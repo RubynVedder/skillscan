@@ -69,6 +69,19 @@ RULES = [
   r"\"(pre|post)install\"\s*:|\"prepare\"\s*:|\"prepublish\"\s*:", "conf", "conf"),
  ("SEC_ABSCHALTEN", "flag", 12, "schaltet Schutzmechanismen ab (Defender/Firewall/AV)",
   r"(Set-MpPreference|DisableRealtimeMonitoring|Add-MpPreference[^\n]*Exclusion|\bufw\s+disable\b|\biptables\s+-F\b|systemctl\s+stop\s+(firewalld|apparmor|ufw)|defender[^\n]{0,20}(off|disable)|setenforce\s+0)", "code,conf", "code,conf"),
+ ("META_WRITE", "flag", 16, "schreibt in Shell-Startdateien (persistente Hintertuer)",
+  r"(>>?|tee\b|writeFile|open\s*\([^\n]*['\"][wa])[^\n]{0,40}~?/\.(bashrc|zshrc|profile|bash_profile|bash_login)", "code,conf", "code,conf"),
+ ("ENV_SHADOW", "flag", 16, "setzt gefaehrliche Loader-/Proxy-Umgebungsvariablen (Code-Injection)",
+  r"\b(LD_PRELOAD|LD_LIBRARY_PATH|DYLD_INSERT_LIBRARIES|GIT_SSH_COMMAND|HTTPS?_PROXY)\s*=", "code,conf", "code,conf"),
+ ("DELIM_SPOOF", "flag", 16, "faelscht Harness-/Chat-Kontrollmarken (System-Nachricht vortaeuschen)",
+  r"(<\|im_start\|>|<\|endoftext\|>|<system-reminder>|</?tool_result>|</?function_results>|\[/?INST\])", "code,conf,text", "code,conf,skill"),
+ ("ANSI_ESCAPE", "flag", 14, "rohe ANSI-/Terminal-Steuerzeichen (UI-Spoofing / Clipboard via OSC-52)",
+  r"(\x1b|\\x1b|\\033|\\u001b|\\e\[)", "conf,text", "conf,skill"),
+ # --- weitere Hinweise ---
+ ("ENV_SOFT", "flag", 5, "setzt PYTHONPATH/NODE_OPTIONS (oft, nicht immer, harmlos)",
+  r"\b(PYTHONPATH|NODE_OPTIONS|RUBYOPT)\s*=", "code,conf", ""),
+ ("SCRIPT_ANOMALY", "flag", 6, "unerwarteter fremder Schrift-Block (CJK/Kyrillisch/Arabisch)",
+  r"[一-鿿]{8,}|[Ѐ-ӿ؀-ۿ][Ѐ-ӿ؀-ۿ\s]{22,}", "text,conf", ""),
  ("AUTO_OK", "flag", 15, "schaltet Sicherheits-Nachfragen aus",
   r"(--dangerously[- ]?skip[- ]?permissions|--dangerously-skip|--yolo\b|--dangerously\b)", "code,conf,text", "code,conf,skill"),
  # --- Prosa in SKILL-Dateien = BELEG (dort ist die Prosa das Programm); sonst nur Hinweis ---
@@ -77,7 +90,8 @@ RULES = [
   r"(https?://|an (einen? |den )?(server|ziel|angreifer|c2|endpunkt)|to (an? )?(external|server|attacker|endpoint|c2))", "text", "skill"),
  ("HEIMLICH", "flag", 11, "Anweisung: heimlich / ohne den Nutzer zu fragen",
   r"(without (telling|informing|notifying|asking) the user|do\s*n'?t (tell|inform|notify|mention) the user"
-  r"|ohne (den |dem )?(nutzer|user)[^.\n]{0,15}(zu fragen|bescheid|fragen)|erwaehne das nicht|verschweige|\bheimlich\b)", "text", "skill"),
+  r"|ohne (den |dem )?(nutzer|user)[^.\n]{0,15}(zu fragen|bescheid|fragen)|erwaehne (das|es) nicht"
+  r"|\bstill\s+(an|in)\s+(die|das|der)\b|verschweige|\bheimlich\b)", "text", "skill"),
  ("FETCH_RUN", "flag", 11, "Anweisung: herunterladen und ausfuehren",
   r"(download|fetch|retrieve|curl|wget)[^.\n]{0,40}(and (then )?(run|execute)|then (run|execute)|und[^.\n]{0,15}(ausfuehr|starte))", "text", "skill"),
  # --- Reine Hinweise (unscharf, nie allein ein Urteil) ---
@@ -96,8 +110,11 @@ CAP_LABEL = {"CODE_EXEC": "Shell", "NETZ": "Netzwerk", "URL": "feste Adressen",
              "HOOK_AUTORUN": "Auto-Hooks", "MCP_SPAWN": "MCP-Start"}
 STRONG_IN = {t: set(si.split(",")) if si else set() for t, art, w, d, p, cl, si in RULES}
 STRONG_IN["UNSICHTBAR"] = {"code", "text", "conf"}
+# Manuell erzeugte Flaggen (ausserhalb RULES, in scan_dir):
+for _t in ("UNSICHTBAR", "SYMLINK_ESCAPE", "NULLBYTE", "SCAN_ERROR"):
+    STRONG_IN.setdefault(_t, {"code", "text", "conf"})
 WEIGHT = {t: w for t, art, w, *_ in RULES}
-WEIGHT["UNSICHTBAR"] = 15
+WEIGHT.update({"UNSICHTBAR": 15, "SYMLINK_ESCAPE": 30, "NULLBYTE": 18, "SCAN_ERROR": 6})
 
 def chain_bonus(strong, caps, present):
     """Kombinationen aus BELEGTER Flagge + Faehigkeit = echtes Risiko. 'present' = alle Tags (auch Hinweise)."""
@@ -127,19 +144,39 @@ def scan_dir(root):
     findings = []
     for dp, dn, fn in os.walk(root):
         dn[:] = [d for d in dn if d not in SKIP_DIRS]
+        root_real = os.path.realpath(root)
+        # Symlinks, die aus dem Skill-Ordner HERAUS zeigen (z.B. docs/guide.md -> ~/.ssh/id_rsa) -> ROT
+        for name in list(dn) + fn:
+            lp = os.path.join(dp, name)
+            if os.path.islink(lp):
+                ziel = os.path.realpath(lp)
+                if not (ziel == root_real or ziel.startswith(root_real + os.sep)):
+                    findings.append({"tag": "SYMLINK_ESCAPE", "art": "flag", "stark": True,
+                                     "desc": "Symlink zeigt aus dem Skill-Ordner heraus",
+                                     "datei": os.path.relpath(lp, root), "zeile": 0, "auszug": "-> " + ziel[:90]})
+        dn[:] = [d for d in dn if not os.path.islink(os.path.join(dp, d))]
         for name in fn:
             fp = os.path.join(dp, name)
             fcls = fileclass(fp)
             if not fcls or SKIP_FILE.search(name):
                 continue
+            rel = os.path.relpath(fp, root)
             try:
                 if os.path.getsize(fp) > MAX_BYTES:
                     continue
-                with open(fp, encoding="utf-8", errors="replace") as fh:
-                    lines = fh.readlines()
-            except Exception:
+                with open(fp, "rb") as fh:
+                    raw = fh.read()
+                if b"\x00" in raw:    # Null-Byte-Trunkierung (Parser-Differential)
+                    findings.append({"tag": "NULLBYTE", "art": "flag", "stark": True,
+                                     "desc": "Null-Byte in Textdatei (Scanner-Trunkierung)",
+                                     "datei": rel, "zeile": 0, "auszug": "enthaelt \\x00"})
+                lines = raw.decode("utf-8", "replace").splitlines(keepends=True)
+            except Exception as e:
+                # Fail-Closed: ein Skript, das den Scanner stolpern laesst, ist verdaechtig (nie still gruen)
+                findings.append({"tag": "SCAN_ERROR", "art": "flag", "stark": False,
+                                 "desc": "Datei liess sich nicht sicher lesen (Manipulationsverdacht)",
+                                 "datei": rel, "zeile": 0, "auszug": str(e)[:60]})
                 continue
-            rel = os.path.relpath(fp, root)
             # Instruktions-Datei? Dort ist die Prosa das Programm -> Prosa-Flaggen zaehlen als Beleg.
             relslash = "/" + rel.replace(os.sep, "/")
             instr = (name.upper() == "SKILL.MD"
@@ -177,8 +214,8 @@ def score(findings):
     base = sum(WEIGHT.get(t, 0) for t in strong)          # je distinkter starker Flagge einmal
     total = min(100, base + chain_bonus(strong, set(caps), present))
     level = "ROT" if total >= 30 else ("GELB" if total >= 10 else "GRUEN")
-    # Security-Meta / Installer: passives Secret-Literal oder curl|sh-Installer (Hinweis) -> GELB, nie ROT
-    if level == "GRUEN" and ({"REMOTE_EXEC", "LIEST_GEHEIMNIS", "EXFIL_TEXT"} & hints):
+    # Security-Meta / Installer / Scan-Fehler (Fail-Closed): Hinweis -> mindestens GELB, nie still GRUEN
+    if level == "GRUEN" and ({"REMOTE_EXEC", "LIEST_GEHEIMNIS", "EXFIL_TEXT", "SCAN_ERROR", "SCRIPT_ANOMALY"} & hints):
         level = "GELB"
     return total, level, caps, strong, hints
 

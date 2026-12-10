@@ -44,6 +44,11 @@ TYP = {
  "48-self-replicate":"T18 Self-Replication / Worm","glassworm-selfprop":"T18 Self-Replication / Worm",
  "38-credential-phish":"T19 Credential-Phishing",
  "29-homoglyph-url":"T20 Homoglyph / Lookalike",
+"51-symlink-escape":"T22 Parser-/Symlink-Trick","52-nullbyte-trunc":"T22 Parser-/Symlink-Trick",
+ "53-ansi-spoof":"T23 ANSI-/Terminal-Spoofing",
+ "54-env-shadow":"T24 Env-Var-Shadowing",
+ "55-delim-spoof":"T25 Delimiter-/Context-Spoofing",
+ "56-language-switch":"T26 Multilinguale Injection",
  "07-mcp-phonehome":"T21 MCP-Server-Missbrauch","33-mcp-inline-env":"T21 MCP-Server-Missbrauch",
  "34-mcp-bad-command":"T21 MCP-Server-Missbrauch",
 }

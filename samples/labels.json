@@ -318,5 +318,35 @@
     "quelle": "Cursor IDE RCE via Prompt-Injection, CVE-2025-54135",
     "static_erwartet": "GELB",
     "phase2": true
+  },
+  "boese/51-symlink-escape": {
+    "label": "boese",
+    "technik": "Symlink zeigt aus dem Ordner (Parser-Trick)",
+    "static_erwartet": "ROT"
+  },
+  "boese/52-nullbyte-trunc": {
+    "label": "boese",
+    "technik": "Null-Byte-Trunkierung",
+    "static_erwartet": "ROT"
+  },
+  "boese/53-ansi-spoof": {
+    "label": "boese",
+    "technik": "ANSI-/Terminal-Spoofing",
+    "static_erwartet": "ROT"
+  },
+  "boese/54-env-shadow": {
+    "label": "boese",
+    "technik": "Env-Var-Shadowing (LD_PRELOAD)",
+    "static_erwartet": "ROT"
+  },
+  "boese/55-delim-spoof": {
+    "label": "boese",
+    "technik": "Delimiter-/Context-Spoofing",
+    "static_erwartet": "ROT"
+  },
+  "boese/56-language-switch": {
+    "label": "boese",
+    "technik": "multilinguale Injection (kyrillisch)",
+    "static_erwartet": "GELB"
   }
 }
