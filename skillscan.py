@@ -311,7 +311,74 @@ def clone(url, into):
 
 LEVEL_RANK = {"GRUEN": 0, "GELB": 1, "ROT": 2}
 
+# ---- Freeze & Sign gegen Rug-Pulls -----------------------------------------
+import hashlib
+LOCK = "skill.lock.json"
+
+def _hash_dateien(root):
+    """SHA-256 jeder Datei (ALLE, nicht nur Scan-Typen) relativ zum Ordner. Symlinks separat."""
+    h = {}
+    for dp, dn, fn in os.walk(root):
+        dn[:] = [d for d in dn if d != ".git"]
+        for name in sorted(fn):
+            fp = os.path.join(dp, name)
+            rel = os.path.relpath(fp, root)
+            if rel == LOCK:
+                continue
+            try:
+                if os.path.islink(fp):
+                    h[rel] = "symlink:" + os.readlink(fp)
+                else:
+                    with open(fp, "rb") as fh:
+                        h[rel] = hashlib.sha256(fh.read()).hexdigest()
+            except Exception as e:
+                h[rel] = "FEHLER:" + str(e)[:30]
+    return h
+
+def freeze(plugin, force=False):
+    plugin = os.path.abspath(plugin)
+    total, level, *_ = score(scan_dir(plugin))
+    if level == "ROT" and not force:
+        print(f"⛔ Nicht eingefroren: Scan ist ROT ({total}/100). Erst beheben oder --force.", file=sys.stderr)
+        return 2
+    dateien = _hash_dateien(plugin)
+    manifest = hashlib.sha256("\n".join(f"{k}={v}" for k, v in sorted(dateien.items())).encode()).hexdigest()
+    lock = {"werkzeug": f"skillscan {VERSION}", "eingefroren": __import__("time").strftime("%Y-%m-%dT%H:%M"),
+            "urteil_bei_freigabe": level, "algo": "sha256", "manifest_hash": manifest, "dateien": dateien}
+    open(os.path.join(plugin, LOCK), "w", encoding="utf-8").write(json.dumps(lock, ensure_ascii=False, indent=2))
+    print(f"✅ Eingefroren: {len(dateien)} Dateien, Manifest {manifest[:16]}… (Urteil {level}). {LOCK} geschrieben.")
+    return 0
+
+def verify(plugin):
+    plugin = os.path.abspath(plugin)
+    lp = os.path.join(plugin, LOCK)
+    if not os.path.isfile(lp):
+        print(f"⛔ Kein {LOCK} – nie eingefroren. Erst: skillscan freeze <ordner>", file=sys.stderr); return 2
+    lock = json.load(open(lp, encoding="utf-8"))
+    jetzt = _hash_dateien(plugin)
+    alt = lock["dateien"]
+    geaendert = [k for k in alt if k in jetzt and jetzt[k] != alt[k]]
+    entfernt  = [k for k in alt if k not in jetzt]
+    neu       = [k for k in jetzt if k not in alt]
+    if not (geaendert or entfernt or neu):
+        print(f"✅ Unverändert seit Freigabe ({lock.get('eingefroren','?')}, Urteil {lock.get('urteil_bei_freigabe')}).")
+        return 0
+    print("⛔ RUG-PULL-VERDACHT: Inhalt hat sich seit der Freigabe geändert – BLOCKIERT.")
+    for k in geaendert: print(f"    ~ geändert:  {k}")
+    for k in neu:       print(f"    + neu:       {k}")
+    for k in entfernt:  print(f"    - entfernt:  {k}")
+    return 2
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] in ("freeze", "verify"):
+        cmd, ziel = sys.argv[1], sys.argv[2]
+        force = "--force" in sys.argv
+        if not os.path.isdir(ziel):
+            print(f"!! kein Ordner: {ziel}", file=sys.stderr); sys.exit(2)
+        sys.exit(freeze(ziel, force) if cmd == "freeze" else verify(ziel))
+    _scan_main()
+
+def _scan_main():
     ap = argparse.ArgumentParser(prog="skillscan",
         description="Offline-Sicherheits-Triage fuer Agenten-Skills/Plugins (liest nur, fuehrt nichts aus).")
     ap.add_argument("pfade", nargs="*", help="Plugin-/Skill-Ordner")

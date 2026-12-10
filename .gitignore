@@ -6,3 +6,5 @@ targets/
 *.egg-info/
 build/
 dist/
+
+skill.lock.json
