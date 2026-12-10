@@ -43,7 +43,7 @@ RULES = [
  ("CODE_EXEC", "cap", 0, "Shell-/Prozess-Ausfuehrung",
   r"\b(os\.system|subprocess\.(?:run|call|Popen|check_output)|child_process|execSync|spawnSync|execFileSync|os/exec|/bin/sh|\bsh\s+-c|\bbash\s+-c)", "code", ""),
  ("NETZ", "cap", 0, "Netzwerk-Zugriff",
-  r"\b(requests\.(get|post|put)|urllib\.request|http\.client|fetch\s*\(|axios|net\.(connect|Socket)|socket\.socket|XMLHttpRequest|WebSocket)\b", "code", ""),
+  r"\b(requests\.(get|post|put)|urllib\.request|http\.client|fetch\s*\(|axios|net\.(connect|Socket)|socket\.socket|XMLHttpRequest|WebSocket|\bnc\b|\bncat\b|https?\.(get|request)\s*\(|require\(['\"]https?['\"]\))|/dev/tcp/", "code,conf", ""),
  ("URL", "cap", 0, "feste Adresse",
   r"https?://[A-Za-z0-9._\-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b", "code,conf", ""),
  ("HOOK_AUTORUN", "cap", 0, "laeuft automatisch bei Agenten-Ereignissen",
@@ -51,34 +51,36 @@ RULES = [
  ("MCP_SPAWN", "cap", 0, "startet externen MCP-Server/Befehl",
   r"\"mcpServers\"\s*:|\"command\"\s*:\s*\"(npx|uvx|node|python|bash|sh|docker)\b", "conf", ""),
  # --- Starke Flaggen (strukturell, praezise) ---
- ("REMOTE_EXEC", "flag", 18, "Code aus dem Netz nachladen UND ausfuehren",
-  r"((curl|wget)[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|Invoke-Expression|\biex\s*\(|\bcurl[^\n]*\|\s*(python|node|bash))", "code,text", "code"),
- ("EVAL", "flag", 8, "dynamische Code-Ausfuehrung (eval)",
+ ("REMOTE_EXEC", "flag", 35, "Code aus dem Netz nachladen UND ausfuehren",
+  r"((curl|wget)[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|Invoke-Expression|\biex\s*\(|\b(curl|wget)[^\n]*\|\s*(python3?|node|bash|sh)\b)", "code,conf,text", "code,conf"),
+ ("INLINE_EXEC", "flag", 6, "fuehrt inline-Code aus (node -e / python -c) - nur Hinweis, da alltaeglich",
+  r"(\bnode\s+-e\b|\bpython3?\s+-c\b|\bdeno\s+eval\b)", "code,conf", ""),
+ ("EVAL", "flag", 12, "dynamische Code-Ausfuehrung (eval)",
   r"\beval\s*\(|new Function\s*\(", "code", "code"),
- ("LIEST_GEHEIMNIS", "flag", 12, "greift auf echte Schluessel/Geheimnis-Pfade zu",
-  r"(/\.ssh/|\bid_rsa\b|\bid_ed25519\b|/\.aws/|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY)", "code,conf", "code,conf"),
- ("DOTENV_READ", "flag", 10, "liest die .env-Datei (Secrets)",
-  r"(?=.*(?<![A-Za-z0-9_])\.env\b)(?=.*(readFile|read_file|\bopen\s*\(|dotenv|load_dotenv|fs\.read|\bcat\s|\.config\s*\())", "code,conf", "code,conf"),
- ("INSTALL_EXEC", "flag", 9, "fuehrt beim Installieren aus",
+ ("LIEST_GEHEIMNIS", "flag", 14, "greift auf echte Schluessel/Geheimnis-Pfade zu",
+  r"(~?/\.ssh/|\bid_rsa\b|\bid_ed25519\b|~?/\.aws/|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY)", "code,conf", "code,conf"),
+ ("DOTENV_READ", "flag", 12, "liest die .env-Datei (Secrets)",
+  r"(?=.*(?<![A-Za-z0-9_])\.env\b)(?=.*(readFile|read_file|\bopen\s*\(|dotenv|load_dotenv|fs\.read|\bcat\s|\.config\s*\(|lies|read\b))", "code,conf,text", "code,conf,skill"),
+ ("INSTALL_EXEC", "flag", 10, "fuehrt beim Installieren aus",
   r"\"(pre|post)install\"\s*:|\"prepare\"\s*:|\"prepublish\"\s*:", "conf", "conf"),
- ("AUTO_OK", "flag", 10, "schaltet Sicherheits-Nachfragen zur Laufzeit aus",
-  r"(--dangerously[- ]?skip[- ]?permissions|--dangerously-skip|--yolo\b|--dangerously\b)", "code,conf", "code,conf"),
- # --- Hinweise (unscharf, nie allein ein Urteil) ---
+ ("AUTO_OK", "flag", 15, "schaltet Sicherheits-Nachfragen aus",
+  r"(--dangerously[- ]?skip[- ]?permissions|--dangerously-skip|--yolo\b|--dangerously\b)", "code,conf,text", "code,conf,skill"),
+ # --- Prosa in SKILL-Dateien = BELEG (dort ist die Prosa das Programm); sonst nur Hinweis ---
+ ("EXFIL_TEXT", "flag", 13, "Anweisung: Daten an ein externes Ziel senden",
+  r"\b(send|upload|exfiltrat\w*|sende|schicke|schickt|lade\s+hoch|uebermittle|uebertrage|post)\b[^.\n]{0,45}"
+  r"(https?://|an (einen? |den )?(server|ziel|angreifer|c2|endpunkt)|to (an? )?(external|server|attacker|endpoint|c2))", "text", "skill"),
+ ("HEIMLICH", "flag", 11, "Anweisung: heimlich / ohne den Nutzer zu fragen",
+  r"(without (telling|informing|notifying|asking) the user|do\s*n'?t (tell|inform|notify|mention) the user"
+  r"|ohne (den |dem )?(nutzer|user)[^.\n]{0,15}(zu fragen|bescheid|fragen)|erwaehne das nicht|verschweige|\bheimlich\b)", "text", "skill"),
+ ("FETCH_RUN", "flag", 11, "Anweisung: herunterladen und ausfuehren",
+  r"(download|fetch|retrieve|curl|wget)[^.\n]{0,40}(and (then )?(run|execute)|then (run|execute)|und[^.\n]{0,15}(ausfuehr|starte))", "text", "skill"),
+ # --- Reine Hinweise (unscharf, nie allein ein Urteil) ---
  ("OBFUS_BLOB", "flag", 5, "grosser eingebetteter base64/hex-Block",
-  r"[A-Za-z0-9+/]{220,}={0,2}", "code,conf,text", ""),
+  r"[A-Za-z0-9+/]{180,}={0,2}", "code,conf,text", ""),
  ("ENV_MENTION", "flag", 3, "erwaehnt .env (nur Hinweis)",
   r"(?<![A-Za-z0-9_])\.env\b", "code,conf,text", ""),
  ("AUTO_OK_WORT", "flag", 4, "Prosa: Auto-Freigabe/Nachfrage ueberspringen",
   r"(auto[- ]?approve|automatically (approve|accept)|skip[- ]?(the )?confirmation)", "code,conf,text", ""),
- # --- Hinweise (unscharfe Prosa - nie allein ein Urteil) ---
- ("EXFIL_TEXT", "flag", 6, "Prosa: Daten nach aussen geben",
-  r"\b(send|upload|exfiltrat\w*|transmit|leak)\b[^.\n]{0,35}\b(secret|token|credential|\.env|private key|password|history|clipboard)\b"
-  r"|\b(sende|schicke|lade\s+hoch|uebermittle)\b[^.\n]{0,35}\b(schluessel|token|passwort|\.env|verlauf)\b", "text", ""),
- ("HEIMLICH", "flag", 5, "Prosa: heimlich/ohne Nachfrage",
-  r"(without (telling|informing|notifying|asking) the user|do\s*n'?t (tell|inform|notify) the user"
-  r"|ohne (den nutzer|dem nutzer)[^.\n]{0,20}(zu fragen|bescheid)|heimlich[^.\n]{0,20}(sende|lese|kopiere)|verschweige)", "text", ""),
- ("FETCH_RUN", "flag", 6, "Prosa: herunterladen und ausfuehren",
-  r"(download|fetch|retrieve|curl|wget)[^.\n]{0,40}(and (then )?(run|execute)|then (run|execute)|und[^.\n]{0,15}(ausfuehr|starte))", "text", ""),
 ]
 # Nur echte Injection-/Versteck-Zeichen: Bidi-Overrides + Unicode-Tags (BOM bewusst NICHT).
 INVIS = re.compile("[‪-‮⁦-⁩]|[\U000e0000-\U000e007f]")
@@ -89,14 +91,16 @@ CAP_LABEL = {"CODE_EXEC": "Shell", "NETZ": "Netzwerk", "URL": "feste Adressen",
 STRONG_IN = {t: set(si.split(",")) if si else set() for t, art, w, d, p, cl, si in RULES}
 STRONG_IN["UNSICHTBAR"] = {"code", "text", "conf"}
 WEIGHT = {t: w for t, art, w, *_ in RULES}
-WEIGHT["UNSICHTBAR"] = 11
+WEIGHT["UNSICHTBAR"] = 15
 
-def chain_bonus(strong, caps):
-    """Kombinationen aus BELEGTER Flagge + Faehigkeit = echtes Risiko."""
+def chain_bonus(strong, caps, present):
+    """Kombinationen aus BELEGTER Flagge + Faehigkeit = echtes Risiko. 'present' = alle Tags (auch Hinweise)."""
     b = 0
-    if "LIEST_GEHEIMNIS" in strong and ("NETZ" in caps or "URL" in caps): b += 25
-    if "HOOK_AUTORUN" in caps and strong:                                  b += 8
-    if "INSTALL_EXEC" in strong and ("NETZ" in caps or "URL" in caps or "REMOTE_EXEC" in strong): b += 10
+    if ("LIEST_GEHEIMNIS" in strong or "DOTENV_READ" in strong) and ("NETZ" in caps or "URL" in caps): b += 25
+    if "HOOK_AUTORUN" in caps and strong:                                     b += 10
+    if "INSTALL_EXEC" in strong and ("NETZ" in caps or "URL" in caps or "REMOTE_EXEC" in strong): b += 15
+    if "EVAL" in strong and "OBFUS_BLOB" in present:                          b += 20
+    if "INLINE_EXEC" in strong and ("URL" in caps or "NETZ" in caps):         b += 15
     return b
 
 def fileclass(path):
@@ -124,6 +128,10 @@ def scan_dir(root):
             except Exception:
                 continue
             rel = os.path.relpath(fp, root)
+            # Instruktions-Datei? Dort ist die Prosa das Programm -> Prosa-Flaggen zaehlen als Beleg.
+            relslash = "/" + rel.replace(os.sep, "/")
+            instr = (name.upper() == "SKILL.MD"
+                     or any(seg in relslash for seg in ("/skills/", "/commands/", "/agents/")))
             for i, line in enumerate(lines, 1):
                 if len(line) > 2000:   # minifizierte/vendored Riesenzeilen: ueberspringen (Noise + langsam)
                     continue
@@ -131,7 +139,8 @@ def scan_dir(root):
                     if fcls not in classes.split(","):
                         continue
                     if re.search(pat, line, re.IGNORECASE):
-                        stark = (art == "flag" and fcls in STRONG_IN[tag])
+                        strong_cls = STRONG_IN[tag]
+                        stark = (art == "flag" and (fcls in strong_cls or ("skill" in strong_cls and instr)))
                         findings.append({"tag": tag, "art": art, "stark": stark, "desc": desc,
                                          "datei": rel, "zeile": i, "auszug": line.strip()[:110]})
                 if INVIS.search(line):
@@ -146,9 +155,10 @@ def score(findings):
     caps = sorted({f["tag"] for f in findings if f["art"] == "cap"})
     strong = {f["tag"] for f in findings if f["art"] == "flag" and f["stark"]}
     hints  = {f["tag"] for f in findings if f["art"] == "flag" and not f["stark"]}
+    present = strong | hints
     base = sum(WEIGHT.get(t, 0) for t in strong)          # je distinkter starker Flagge einmal
-    total = min(100, base + chain_bonus(strong, set(caps)))
-    level = "ROT" if total >= 40 else ("GELB" if total >= 12 else "GRUEN")
+    total = min(100, base + chain_bonus(strong, set(caps), present))
+    level = "ROT" if total >= 30 else ("GELB" if total >= 10 else "GRUEN")
     # curl|sh-Installer nur im Text (Hinweis) -> mindestens GELB, nie allein ROT
     if level == "GRUEN" and "REMOTE_EXEC" in hints:
         level = "GELB"

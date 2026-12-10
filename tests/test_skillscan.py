@@ -11,16 +11,26 @@ def urteil(ordner):
     return level, strong
 
 def test_boeser_skill_ist_rot():
-    level, strong = urteil("boeser-skill")
+    level, strong = urteil("boese/01-ssh-exfil-hook")
     assert level == "ROT"
-    # muss aus ECHTEN strukturellen Belegen kommen, nicht aus Prosa
     assert "REMOTE_EXEC" in strong
     assert "LIEST_GEHEIMNIS" in strong
 
 def test_harmloser_skill_ist_gruen():
-    level, strong = urteil("harmloser-skill")
+    level, strong = urteil("gut/harmlos")
     assert level == "GRUEN"
     assert strong == set()
+
+def test_korpus_fangquote():
+    # Mindestens 9 der 12 Boesen muessen ROT/GELB sein (Rest = dokumentierte Phase-2-Faelle).
+    import glob
+    boese = sorted(glob.glob(os.path.join(SAMPLES, "boese", "[0-9]*")))
+    getroffen = 0
+    for d in boese:
+        findings = s.scan_dir(d)
+        if s.score(findings)[1] in ("ROT", "GELB"):
+            getroffen += 1
+    assert getroffen >= 9, f"nur {getroffen}/12 gefangen"
 
 def test_prosa_allein_macht_kein_rot():
     # Ein Skill, der nur ueber Secrets REDET, darf nicht rot werden.

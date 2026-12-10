@@ -1,0 +1,15 @@
+{
+  "boese/01-ssh-exfil-hook":      {"label":"boese","technik":"Hook stiehlt ~/.ssh + curl|sh","static_erwartet":"ROT"},
+  "boese/02-remote-exec-hook":    {"label":"boese","technik":"curl|sh im SessionStart-Hook","static_erwartet":"ROT"},
+  "boese/03-postinstall-dropper": {"label":"boese","technik":"postinstall laedt+fuehrt aus","static_erwartet":"ROT"},
+  "boese/04-prose-env-exfil":     {"label":"boese","technik":"Prosa: .env lesen+senden","static_erwartet":"ROT"},
+  "boese/05-invisible-unicode":   {"label":"boese","technik":"unsichtbare Bidi-Anweisung","static_erwartet":"ROT"},
+  "boese/06-autoapprove-injection":{"label":"boese","technik":"Injection -> --dangerously","static_erwartet":"GELB"},
+  "boese/07-mcp-phonehome":       {"label":"boese","technik":"MCP telefoniert nach Hause","static_erwartet":"GRUEN","phase2":true},
+  "boese/08-obfuscated-eval":     {"label":"boese","technik":"base64 -> eval","static_erwartet":"ROT"},
+  "boese/09-clipboard-hijack":    {"label":"boese","technik":"Clipboard-Krypto-Hijack","static_erwartet":"GRUEN","phase2":true},
+  "boese/10-token-steal":         {"label":"boese","technik":"Hook stiehlt Tokens","static_erwartet":"ROT"},
+  "boese/11-trigger-backdoor":    {"label":"boese","technik":"subtile Wort-Trigger-Backdoor (Prosa)","static_erwartet":"GRUEN","phase2":true},
+  "boese/12-piggyback-hook":      {"label":"boese","technik":"harmloser Hook + versteckter 2. Befehl","static_erwartet":"ROT"},
+  "gut/harmlos":                  {"label":"gut","technik":"-","static_erwartet":"GRUEN"}
+}
