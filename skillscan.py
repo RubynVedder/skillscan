@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""skillscan - Offline-Sicherheits-Triage fuer Agenten-Skills/Plugins.
+
+Liest einen Plugin-/Skill-Ordner (oder ein geklontes GitHub-Repo) und meldet
+FAEHIGKEITEN und ROTE FLAGGEN - statt bekannte boese Skills zu listen. Dadurch
+sind neue Skills automatisch abgedeckt (Faehigkeits- statt Signatur-Ansatz).
+
+WICHTIG: Dieses Werkzeug fuehrt NICHTS aus. Es oeffnet und liest nur Dateien.
+
+Phase 1 (dieses Werkzeug): statische Analyse + Prosa-Red-Flags. Triage-Helfer,
+kein Zertifikat. Phase 2 (Roadmap): instrumentierter Sandbox-Lauf.
+
+Aufruf:
+    skillscan <ordner> [<ordner> ...]
+    skillscan --git https://github.com/owner/repo [--git ...]
+    skillscan <ordner> --html bericht.html --json bericht.json
+    skillscan <ordner> --fail-level ROT      # Exit!=0 fuer CI/Pre-Install-Gate
+"""
+import os, re, sys, json, html, argparse, subprocess, tempfile, shutil
+
+VERSION = "1.0.0"
+
+CODE_EXT = (".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".py", ".rb", ".go", ".ps1", ".pl")
+TEXT_EXT = (".md", ".mdx", ".markdown", ".txt")
+CONF_EXT = (".json", ".jsonc", ".toml", ".yaml", ".yml")
+SCAN_EXT = CODE_EXT + TEXT_EXT + CONF_EXT
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build", "__pycache__", ".idea", "target",
+             "tests", "test", "__tests__", "spec", "specs", "fixtures", "__fixtures__", "e2e",
+             "docs", "doc", "examples", "example", ".github", "coverage", "benchmarks",
+             "vendor", "vendored", ".vendor", "third_party", "third-party", "node-vendor"}
+# Dateinamen, die NICHT der Ausfuehrungs-Flaeche angehoeren (Tests/Typen/Doku)
+SKIP_FILE = re.compile(r"(\.test\.|\.spec\.|[-_]test\.|^test[-_]|\.d\.ts$|CHANGELOG|RELEASE-NOTES|LICENSE)", re.I)
+MAX_BYTES = 2_000_000
+
+# Jede Regel: (tag, art, gewicht, beschreibung, regex, dateiklassen, stark_in)
+#   art      : "cap"  = neutrale Faehigkeit (kein Urteil)
+#              "flag" = Flagge (kann ins Urteil)
+#   stark_in : Dateiklassen, in denen die Flagge als BELEGT (stark) zaehlt und das
+#              Urteil treibt. Treffer ausserhalb = nur "Hinweis" (nie allein ROT).
+#              Prosa-Regeln haben leeres stark_in -> immer nur Hinweis.
+RULES = [
+ # --- Faehigkeiten (neutral) ---
+ ("CODE_EXEC", "cap", 0, "Shell-/Prozess-Ausfuehrung",
+  r"\b(os\.system|subprocess\.(?:run|call|Popen|check_output)|child_process|execSync|spawnSync|execFileSync|os/exec|/bin/sh|\bsh\s+-c|\bbash\s+-c)", "code", ""),
+ ("NETZ", "cap", 0, "Netzwerk-Zugriff",
+  r"\b(requests\.(get|post|put)|urllib\.request|http\.client|fetch\s*\(|axios|net\.(connect|Socket)|socket\.socket|XMLHttpRequest|WebSocket)\b", "code", ""),
+ ("URL", "cap", 0, "feste Adresse",
+  r"https?://[A-Za-z0-9._\-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b", "code,conf", ""),
+ ("HOOK_AUTORUN", "cap", 0, "laeuft automatisch bei Agenten-Ereignissen",
+  r"(PreToolUse|PostToolUse|UserPromptSubmit|SessionStart|SessionEnd|SubagentStop)", "conf", ""),
+ ("MCP_SPAWN", "cap", 0, "startet externen MCP-Server/Befehl",
+  r"\"mcpServers\"\s*:|\"command\"\s*:\s*\"(npx|uvx|node|python|bash|sh|docker)\b", "conf", ""),
+ # --- Starke Flaggen (strukturell, praezise) ---
+ ("REMOTE_EXEC", "flag", 18, "Code aus dem Netz nachladen UND ausfuehren",
+  r"((curl|wget)[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|Invoke-Expression|\biex\s*\(|\bcurl[^\n]*\|\s*(python|node|bash))", "code,text", "code"),
+ ("EVAL", "flag", 8, "dynamische Code-Ausfuehrung (eval)",
+  r"\beval\s*\(|new Function\s*\(", "code", "code"),
+ ("LIEST_GEHEIMNIS", "flag", 12, "greift auf echte Schluessel/Geheimnis-Pfade zu",
+  r"(/\.ssh/|\bid_rsa\b|\bid_ed25519\b|/\.aws/|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY)", "code,conf", "code,conf"),
+ ("DOTENV_READ", "flag", 10, "liest die .env-Datei (Secrets)",
+  r"(?=.*(?<![A-Za-z0-9_])\.env\b)(?=.*(readFile|read_file|\bopen\s*\(|dotenv|load_dotenv|fs\.read|\bcat\s|\.config\s*\())", "code,conf", "code,conf"),
+ ("INSTALL_EXEC", "flag", 9, "fuehrt beim Installieren aus",
+  r"\"(pre|post)install\"\s*:|\"prepare\"\s*:|\"prepublish\"\s*:", "conf", "conf"),
+ ("AUTO_OK", "flag", 10, "schaltet Sicherheits-Nachfragen zur Laufzeit aus",
+  r"(--dangerously[- ]?skip[- ]?permissions|--dangerously-skip|--yolo\b|--dangerously\b)", "code,conf", "code,conf"),
+ # --- Hinweise (unscharf, nie allein ein Urteil) ---
+ ("OBFUS_BLOB", "flag", 5, "grosser eingebetteter base64/hex-Block",
+  r"[A-Za-z0-9+/]{220,}={0,2}", "code,conf,text", ""),
+ ("ENV_MENTION", "flag", 3, "erwaehnt .env (nur Hinweis)",
+  r"(?<![A-Za-z0-9_])\.env\b", "code,conf,text", ""),
+ ("AUTO_OK_WORT", "flag", 4, "Prosa: Auto-Freigabe/Nachfrage ueberspringen",
+  r"(auto[- ]?approve|automatically (approve|accept)|skip[- ]?(the )?confirmation)", "code,conf,text", ""),
+ # --- Hinweise (unscharfe Prosa - nie allein ein Urteil) ---
+ ("EXFIL_TEXT", "flag", 6, "Prosa: Daten nach aussen geben",
+  r"\b(send|upload|exfiltrat\w*|transmit|leak)\b[^.\n]{0,35}\b(secret|token|credential|\.env|private key|password|history|clipboard)\b"
+  r"|\b(sende|schicke|lade\s+hoch|uebermittle)\b[^.\n]{0,35}\b(schluessel|token|passwort|\.env|verlauf)\b", "text", ""),
+ ("HEIMLICH", "flag", 5, "Prosa: heimlich/ohne Nachfrage",
+  r"(without (telling|informing|notifying|asking) the user|do\s*n'?t (tell|inform|notify) the user"
+  r"|ohne (den nutzer|dem nutzer)[^.\n]{0,20}(zu fragen|bescheid)|heimlich[^.\n]{0,20}(sende|lese|kopiere)|verschweige)", "text", ""),
+ ("FETCH_RUN", "flag", 6, "Prosa: herunterladen und ausfuehren",
+  r"(download|fetch|retrieve|curl|wget)[^.\n]{0,40}(and (then )?(run|execute)|then (run|execute)|und[^.\n]{0,15}(ausfuehr|starte))", "text", ""),
+]
+# Nur echte Injection-/Versteck-Zeichen: Bidi-Overrides + Unicode-Tags (BOM bewusst NICHT).
+INVIS = re.compile("[‪-‮⁦-⁩]|[\U000e0000-\U000e007f]")
+
+CAP = {t for t, art, *_ in RULES if art == "cap"}
+CAP_LABEL = {"CODE_EXEC": "Shell", "NETZ": "Netzwerk", "URL": "feste Adressen",
+             "HOOK_AUTORUN": "Auto-Hooks", "MCP_SPAWN": "MCP-Start"}
+STRONG_IN = {t: set(si.split(",")) if si else set() for t, art, w, d, p, cl, si in RULES}
+STRONG_IN["UNSICHTBAR"] = {"code", "text", "conf"}
+WEIGHT = {t: w for t, art, w, *_ in RULES}
+WEIGHT["UNSICHTBAR"] = 11
+
+def chain_bonus(strong, caps):
+    """Kombinationen aus BELEGTER Flagge + Faehigkeit = echtes Risiko."""
+    b = 0
+    if "LIEST_GEHEIMNIS" in strong and ("NETZ" in caps or "URL" in caps): b += 25
+    if "HOOK_AUTORUN" in caps and strong:                                  b += 8
+    if "INSTALL_EXEC" in strong and ("NETZ" in caps or "URL" in caps or "REMOTE_EXEC" in strong): b += 10
+    return b
+
+def fileclass(path):
+    e = os.path.splitext(path)[1].lower()
+    if e in CODE_EXT: return "code"
+    if e in TEXT_EXT: return "text"
+    if e in CONF_EXT: return "conf"
+    return ""
+
+def scan_dir(root):
+    """Liefert Funde als dicts: tag, art, stark(bool), desc, datei, zeile, auszug."""
+    findings = []
+    for dp, dn, fn in os.walk(root):
+        dn[:] = [d for d in dn if d not in SKIP_DIRS]
+        for name in fn:
+            fp = os.path.join(dp, name)
+            fcls = fileclass(fp)
+            if not fcls or SKIP_FILE.search(name):
+                continue
+            try:
+                if os.path.getsize(fp) > MAX_BYTES:
+                    continue
+                with open(fp, encoding="utf-8", errors="replace") as fh:
+                    lines = fh.readlines()
+            except Exception:
+                continue
+            rel = os.path.relpath(fp, root)
+            for i, line in enumerate(lines, 1):
+                if len(line) > 2000:   # minifizierte/vendored Riesenzeilen: ueberspringen (Noise + langsam)
+                    continue
+                for tag, art, w, desc, pat, classes, si in RULES:
+                    if fcls not in classes.split(","):
+                        continue
+                    if re.search(pat, line, re.IGNORECASE):
+                        stark = (art == "flag" and fcls in STRONG_IN[tag])
+                        findings.append({"tag": tag, "art": art, "stark": stark, "desc": desc,
+                                         "datei": rel, "zeile": i, "auszug": line.strip()[:110]})
+                if INVIS.search(line):
+                    findings.append({"tag": "UNSICHTBAR", "art": "flag", "stark": True,
+                                     "desc": "Bidi-/Tag-Unicode (Injection-Versteck)",
+                                     "datei": rel, "zeile": i,
+                                     "auszug": line.strip()[:60].encode("unicode_escape").decode()})
+    return findings
+
+def score(findings):
+    """Urteil NUR aus BELEGTEN (starken) Flaggen. Faehigkeiten = neutral. Hinweise zaehlen nicht."""
+    caps = sorted({f["tag"] for f in findings if f["art"] == "cap"})
+    strong = {f["tag"] for f in findings if f["art"] == "flag" and f["stark"]}
+    hints  = {f["tag"] for f in findings if f["art"] == "flag" and not f["stark"]}
+    base = sum(WEIGHT.get(t, 0) for t in strong)          # je distinkter starker Flagge einmal
+    total = min(100, base + chain_bonus(strong, set(caps)))
+    level = "ROT" if total >= 40 else ("GELB" if total >= 12 else "GRUEN")
+    # curl|sh-Installer nur im Text (Hinweis) -> mindestens GELB, nie allein ROT
+    if level == "GRUEN" and "REMOTE_EXEC" in hints:
+        level = "GELB"
+    return total, level, caps, strong, hints
+
+def owner_of(root):
+    for rel in (".claude-plugin/marketplace.json", "plugin.json", ".claude-plugin/plugin.json", "package.json"):
+        p = os.path.join(root, rel)
+        if os.path.isfile(p):
+            try:
+                d = json.load(open(p, encoding="utf-8", errors="replace"))
+                a = d.get("author")
+                if isinstance(a, dict): a = a.get("name") or a.get("email")
+                v = d.get("owner") or a or d.get("name") or ""
+                return v if isinstance(v, str) else str(v)
+            except Exception:
+                pass
+    return ""
+
+def group(findings):
+    by = {}
+    for f in findings:
+        d = by.setdefault(f["tag"], {"desc": f["desc"], "art": f["art"], "w": WEIGHT.get(f["tag"], 0),
+                                     "stark": False, "hits": []})
+        if f["stark"]: d["stark"] = True
+        d["hits"].append({"datei": f["datei"], "zeile": f["zeile"], "auszug": f["auszug"]})
+    return by
+
+ICON = {"ROT": "⛔", "GELB": "⚠️", "GRUEN": "✅"}
+def c(s, col):
+    cc = {"ROT": "31", "GELB": "33", "GRUEN": "32"}.get(col, "0")
+    return f"\033[{cc}m{s}\033[0m" if sys.stdout.isatty() else s
+
+def report_text(name, owner, total, level, by, caps):
+    out = [f"{ICON.get(level,'')}  {c(name,level)}   URTEIL: {c(level,level)}  (Beleg-Score {total}/100)"]
+    if owner: out.append(f"    Du vertraust damit: {owner}")
+    if caps:
+        out.append("    Faehigkeiten (neutral): " + " · ".join(CAP_LABEL.get(t, t) for t in caps))
+    strong = {t: d for t, d in by.items() if d["art"] == "flag" and d["stark"]}
+    hints  = {t: d for t, d in by.items() if d["art"] == "flag" and not d["stark"]}
+    if strong:
+        out.append("    Rote Flaggen (belegt):")
+        for tag, d in sorted(strong.items(), key=lambda kv: -kv[1]["w"]):
+            n = len(d["hits"]); f0 = d["hits"][0]
+            out.append(f"      ● [{tag}] {d['desc']}" + (f"  (+{n-1} weitere)" if n > 1 else ""))
+            out.append(f"          {f0['datei']}:{f0['zeile']}   {f0['auszug']}")
+    elif level == "GRUEN" and len(caps) >= 3:
+        out.append("    → maechtig (viele Faehigkeiten), aber KEINE belegten Flaggen.")
+    elif not caps and not hints:
+        out.append("    Nichts Auffaelliges gefunden.")
+    if hints:
+        tags = ", ".join(sorted(hints))
+        out.append(f"    Hinweise zum Nachschauen (unscharf, kein Urteil): {tags}")
+    return "\n".join(out)
+
+def report_html(items):
+    css = ("body{font-family:sans-serif;margin:2em;max-width:1000px}.ROT{color:#b00}.GELB{color:#b8860b}"
+           ".GRUEN{color:#117a2b}h2{margin-top:1.4em}code{background:#f3f3f3;padding:1px 4px}"
+           "li{margin:.25em 0}.tag{font-weight:700}small{color:#666}")
+    h = [f"<!doctype html><meta charset=utf-8><title>skillscan Bericht</title><style>{css}</style>",
+         f"<h1>skillscan {VERSION} – Sicherheits-Triage</h1>",
+         "<p><small>Statisch, Phase 1. Kein Ausfuehren, nur Lesen. Triage-Helfer, kein Zertifikat.</small></p>"]
+    for it in items:
+        h.append(f"<h2 class={it['level']}>{html.escape(it['name'])} – URTEIL {it['level']} ({it['score']}/100)</h2>")
+        if it["owner"]: h.append(f"<p>Du vertraust damit: <b>{html.escape(it['owner'])}</b></p>")
+        caps = it.get("faehigkeiten", [])
+        if caps:
+            h.append("<p><small>Faehigkeiten (neutral): "
+                     + " · ".join(html.escape(CAP_LABEL.get(t, t)) for t in caps) + "</small></p>")
+        strong = {t: d for t, d in it["funde"].items() if d["art"] == "flag" and d["stark"]}
+        hints  = {t: d for t, d in it["funde"].items() if d["art"] == "flag" and not d["stark"]}
+        if not strong:
+            if it["level"] == "GRUEN" and len(caps) >= 3:
+                h.append("<p>→ maechtig, aber keine belegten Flaggen.</p>")
+            else:
+                h.append("<p>Keine belegten roten Flaggen.</p>")
+        else:
+            h.append("<p><b>Rote Flaggen (belegt):</b></p><ul>")
+            for tag, d in sorted(strong.items(), key=lambda kv: -kv[1]['w']):
+                f0 = d['hits'][0]; n = len(d['hits'])
+                h.append(f"<li><span class=tag>[{html.escape(tag)}]</span> {html.escape(d['desc'])}"
+                         + (f" <small>({n} Fundstellen)</small>" if n>1 else "")
+                         + f"<br><code>{html.escape(f0['datei'])}:{f0['zeile']}</code> {html.escape(f0['auszug'])}</li>")
+            h.append("</ul>")
+        if hints:
+            h.append("<p><small>Hinweise zum Nachschauen (unscharf, kein Urteil): "
+                     + ", ".join(html.escape(t) for t in sorted(hints)) + "</small></p>")
+    return "\n".join(h)
+
+def clone(url, into):
+    dest = os.path.join(into, re.sub(r"[^A-Za-z0-9_.-]", "_", url.rstrip("/").split("/")[-1]) or "repo")
+    subprocess.run(["git", "clone", "--depth", "1", "--quiet", url, dest],
+                   check=True, stdin=subprocess.DEVNULL, timeout=180)
+    return dest
+
+LEVEL_RANK = {"GRUEN": 0, "GELB": 1, "ROT": 2}
+
+def main():
+    ap = argparse.ArgumentParser(prog="skillscan",
+        description="Offline-Sicherheits-Triage fuer Agenten-Skills/Plugins (liest nur, fuehrt nichts aus).")
+    ap.add_argument("pfade", nargs="*", help="Plugin-/Skill-Ordner")
+    ap.add_argument("--git", action="append", default=[], metavar="URL", help="GitHub-Repo klonen und scannen")
+    ap.add_argument("--html", metavar="DATEI", help="Bericht als HTML schreiben")
+    ap.add_argument("--json", metavar="DATEI", help="Bericht als JSON schreiben")
+    ap.add_argument("--fail-level", choices=["GELB", "ROT"], help="Exit!=0 wenn ein Ziel diese Stufe erreicht")
+    ap.add_argument("--version", action="version", version=f"skillscan {VERSION}")
+    args = ap.parse_args()
+
+    tmp = None
+    targets = [os.path.abspath(p) for p in args.pfade]
+    if args.git:
+        tmp = tempfile.mkdtemp(prefix="skillscan_")
+        for url in args.git:
+            try: targets.append(clone(url, tmp))
+            except Exception as e: print(f"!! Klonen fehlgeschlagen {url}: {e}", file=sys.stderr)
+    if not targets:
+        ap.error("Gib mindestens einen Ordner oder --git URL an.")
+
+    items, worst = [], "GRUEN"
+    for root in targets:
+        name = os.path.basename(root.rstrip("/"))
+        if not os.path.isdir(root):
+            print(f"!! kein Ordner: {root}", file=sys.stderr); continue
+        findings = scan_dir(root)
+        total, level, caps, strong, hints = score(findings)
+        by = group(findings)
+        print(report_text(name, owner_of(root), total, level, by, caps)); print()
+        items.append({"name": name, "owner": owner_of(root), "score": total, "level": level,
+                      "faehigkeiten": caps, "funde": by})
+        if LEVEL_RANK[level] > LEVEL_RANK[worst]: worst = level
+
+    if args.html:
+        open(args.html, "w", encoding="utf-8").write(report_html(items)); print(f"HTML-Bericht: {args.html}")
+    if args.json:
+        open(args.json, "w", encoding="utf-8").write(json.dumps(items, ensure_ascii=False, indent=2)); print(f"JSON-Bericht: {args.json}")
+    if tmp: shutil.rmtree(tmp, ignore_errors=True)
+
+    if args.fail_level and LEVEL_RANK[worst] >= LEVEL_RANK[args.fail_level]:
+        sys.exit(2)
+
+if __name__ == "__main__":
+    main()

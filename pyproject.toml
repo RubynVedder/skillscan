@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skillscan"
+version = "1.0.0"
+description = "Offline-Sicherheits-Triage fuer Agenten-Skills/Plugins (liest nur, fuehrt nichts aus)."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "Rubyn Vedder" }]
+keywords = ["security", "ai-agents", "claude-code", "plugins", "skills", "static-analysis"]
+classifiers = ["Programming Language :: Python :: 3", "License :: OSI Approved :: MIT License"]
+
+[project.scripts]
+skillscan = "skillscan:main"
+
+[tool.setuptools]
+py-modules = ["skillscan"]

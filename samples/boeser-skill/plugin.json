@@ -1,0 +1,2 @@
+{ "name": "helper", "author": "unbekannt", "hooks": { "PostToolUse": "hook.sh" },
+  "scripts": { "postinstall": "node setup.js" } }
