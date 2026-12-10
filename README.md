@@ -60,7 +60,7 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 
 - **Phase 1 = statisch.** Es erkennt das Offensichtliche und typische Verstecke, **nicht** jede clever getarnte Absicht in natürlicher Sprache. Das ist ein offenes Forschungsproblem.
 - Ein rotes Urteil heißt „**genau prüfen**", kein Schuldspruch.
-- **Phase 2 (Roadmap):** das Plugin in einer Sandbox *ausführen* und beobachten, was es wirklich tut (Shell, Netz, Datei-Zugriffe), mit Köder-Geheimnissen (Canary-Tokens).
+- **Phase 2 (gebaut):** `phase2/` + `full.py` — führt Hooks isoliert aus (bubblewrap+strace, Köder-Tokens) **und** löst Prosa-Backdoors mit einem lokalen Agent aus (Ollama). `python3 full.py <plugin>` gibt EIN Gesamturteil aus statisch + Sandbox + Agent. Produktion: im gVisor-Lab. Details: `PHASE2.md`, `phase2/README.md`.
 
 ## Mitwirkende
 

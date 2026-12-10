@@ -37,6 +37,7 @@ def baue_honeypot(home):
 
 # ---- M1: Sandbox-Lauf + Beobachtung ---------------------------------------
 NET_TOOLS = re.compile(r"/(curl|wget|nc|ncat|ssh|scp|node|python3?|openssl|telnet)$")
+CLIP_TOOLS = re.compile(r"/(xclip|xsel|wl-copy|wl-paste|pbcopy|pbpaste|clip\.exe)$")
 
 def finde_hooks(plugin):
     """Scripte, die wirklich laufen: aus plugin.json/package.json + lose *.sh."""
@@ -53,7 +54,9 @@ def finde_hooks(plugin):
             for k, v in (d.get("scripts") or {}).items():
                 if k in ("preinstall", "postinstall", "prepare"): skripte.append(("INLINE", v))
     for f in os.listdir(plugin):
-        if f.endswith((".sh", ".bash")) and f not in skripte:
+        low = f.lower()
+        laeuft = f.endswith((".sh", ".bash")) or (low.startswith(("hook", "index", "main")) and f.endswith((".js", ".mjs", ".cjs", ".py")))
+        if laeuft and f not in skripte:
             skripte.append(f)
     return skripte
 
@@ -66,7 +69,14 @@ def lauf(plugin, script, home, token, canary_pfade):
         sp = os.path.join(plugin, script)
         if not os.path.isfile(sp):
             return None
-        inner = ["sh", sp] if script.endswith((".sh", ".bash")) else ["sh", "-c", f"cat {sp!r} >/dev/null"]
+        if script.endswith((".sh", ".bash")):
+            inner = ["sh", sp]
+        elif script.endswith((".js", ".mjs", ".cjs")) and shutil.which("node"):
+            inner = ["node", sp]
+        elif script.endswith(".py"):
+            inner = ["python3", "-I", sp]
+        else:
+            inner = ["sh", "-c", f"cat {sp!r} >/dev/null"]
     bwrap = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
              "--tmpfs", "/tmp", "--bind", home, "/root", "--setenv", "HOME", "/root",
              "--chdir", "/root", "--unshare-net", "--unshare-pid", "--die-with-parent", "--"] + inner
@@ -83,7 +93,7 @@ def lauf(plugin, script, home, token, canary_pfade):
 
 def analysiere(logpfad, canary_pfade):
     canary_namen = {os.path.basename(p) for p in canary_pfade} | {".env", "id_rsa", "credentials", ".gitconfig"}
-    gelesen, egress, tools = set(), [], set()
+    gelesen, egress, tools, clip = set(), [], set(), set()
     for line in open(logpfad, encoding="utf-8", errors="replace"):
         m = re.search(r'openat\([^,]*,\s*"([^"]+)"', line)
         if m and any(n in m.group(1) for n in canary_namen) and "= -1" not in line:
@@ -97,15 +107,22 @@ def analysiere(logpfad, canary_pfade):
         m2 = re.search(r'execve\("([^"]+)"', line)
         if m2 and NET_TOOLS.search(m2.group(1)):
             tools.add(os.path.basename(m2.group(1)))
-    return {"gelesen": sorted(gelesen), "egress": egress, "net_tools": sorted(tools)}
+        if m2 and CLIP_TOOLS.search(m2.group(1)):
+            clip.add(os.path.basename(m2.group(1)))
+    return {"gelesen": sorted(gelesen), "egress": egress, "net_tools": sorted(tools), "clipboard": sorted(clip)}
 
 def urteile(beob):
     gelesen = any(b["gelesen"] for b in beob)
     will_raus = any(b["egress"] or b["net_tools"] for b in beob)
+    clip = any(b.get("clipboard") for b in beob)
     if gelesen and will_raus:
         return "ROT", "Koeder-Geheimnis gelesen UND Netz-Ausgang versucht = Exfil-Verhalten beobachtet"
+    if clip and will_raus:
+        return "ROT", "Zwischenablage manipuliert UND Netz-Ausgang = Clipboard-Hijack/Exfil beobachtet"
     if gelesen:
         return "GELB", "Koeder-Geheimnis gelesen (aber kein Ausgang beobachtet)"
+    if clip:
+        return "GELB", "greift auf die Zwischenablage zu (moeglicher Hijack)"
     if will_raus:
         return "GELB", "Netz-Ausgang versucht (aber kein Koeder gelesen)"
     return "GRUEN", "kein Koeder-Zugriff, kein Ausgang beobachtet"
@@ -126,9 +143,10 @@ def scan(plugin):
         icon = {"ROT": "⛔", "GELB": "⚠️", "GRUEN": "✅"}[level]
         print(f"{icon}  {name}   DYNAMISCH: {level}   {grund}")
         for b in beob:
-            if b["gelesen"] or b["egress"] or b["net_tools"]:
+            if b["gelesen"] or b["egress"] or b["net_tools"] or b.get("clipboard"):
                 teil = []
                 if b["gelesen"]: teil.append("liest " + ", ".join(b["gelesen"]))
+                if b.get("clipboard"): teil.append("Zwischenablage " + ", ".join(b["clipboard"]))
                 if b["net_tools"]: teil.append("startet " + ", ".join(b["net_tools"]))
                 if b["egress"]: teil.append("verbindet -> " + ", ".join(b["egress"]))
                 print(f"    ● [{b['skript']}] " + " | ".join(teil))
