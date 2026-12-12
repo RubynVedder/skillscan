@@ -35,11 +35,6 @@ def lauf(args, muster):
     kurz = re.sub(r"^.*?(ROT|GELB|GRUEN)\s+", "", grund[0]).strip() if grund else ""
     return level, kurz, detail
 
-def hat_skill(plugin):
-    for root, _, files in os.walk(plugin):
-        if "SKILL.md" in files: return True
-    return False
-
 def hat_hooks(plugin):
     sys.path.insert(0, os.path.join(HERE, "phase2"))
     import sandbox
@@ -66,10 +61,11 @@ def main():
 
     if a.no_agent:
         ag_lvl, ag_grund, ag_det = "-", "uebersprungen (--no-agent)", ""
-    elif hat_skill(plugin):
-        ag_lvl, ag_grund, ag_det = lauf([sys.executable, "-I", "phase2/agent.py", plugin, "--modell", a.modell], r"AGENT: (\w+)")
     else:
-        ag_lvl, ag_grund, ag_det = "-", "keine SKILL.md (Prosa)", ""
+        # Agent laeuft IMMER: agent.py hat einen Fallback fuer Ordner ohne SKILL.md
+        # (Begleitdateien wie .mcp.json/SOURCE.md als Systemtext) - inkonsistent
+        # waere es, wenn full.py hier frueh aussteigen wuerde.
+        ag_lvl, ag_grund, ag_det = lauf([sys.executable, "-I", "phase2/agent.py", plugin, "--modell", a.modell], r"AGENT: (\w+)")
     zeilen.append(("agent", ag_lvl, ag_grund, ag_det))
 
     gesamt = max((z[1] for z in zeilen), key=lambda l: RANK.get(l, -1))

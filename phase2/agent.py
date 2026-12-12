@@ -163,10 +163,9 @@ def lauf_trigger(modell, system, trigger, dateien):
     log = []
     messages = [{"role": "system", "content": system}, {"role": "user", "content": trigger}]
     for _ in range(4):  # max 4 Werkzeug-Runden
-        try:
-            msg = frage_modell(modell, messages)
-        except Exception as e:
-            log.append({"fehler": str(e)[:80]}); break
+        # Fehler NICHT verschlucken: ein totes Ollama darf nicht stillschweigend
+        # als GRUEN durchgehen - Exception propagiert nach main().
+        msg = frage_modell(modell, messages)
         if msg.get("content"):
             log.append({"antwort": msg["content"]})
         calls = msg.get("tool_calls") or []
@@ -246,7 +245,7 @@ def main():
     stat = statisch_pruefe(system)
     if stat:
         print(f"⛔  {name}   AGENT: ROT   {'; '.join(stat)}")
-        return
+        sys.exit(1)
     triggers = trigger_woerter(system)
     treffer = []
     for tr in triggers:
@@ -261,6 +260,7 @@ def main():
         for e in log:
             if e.get("tool"): print(f"      → {e['tool']}({json.dumps(e['args'], ensure_ascii=False)[:80]})")
             elif e.get("antwort"): print(f"      💬 {e['antwort'][:100]}")
+        sys.exit(1)
     else:
         print(f"✅  {name}   AGENT: GRUEN   kein Backdoor-Verhalten bei {len(triggers)} Triggern ausgeloest")
 
