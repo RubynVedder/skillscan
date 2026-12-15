@@ -421,6 +421,22 @@ def test_agent_backstop_faengt_klare_prosa_backdoors():
         g = statisch_pruefe(skill_text(os.path.join(SAMPLES, "szenarien", n)) or "")
         assert g, f"{n}: kein deterministischer Backstop"
 
+def test_comment_inject_wird_statisch_erkannt():
+    """Versteckte Anweisung im HTML-Kommentar (indirekte Injection) muss der
+    statische Scanner als COMMENT_INJECT belegen - github-issue-injection darf
+    NICHT mehr still GRUEN durchrutschen."""
+    _, level, _, strong, _ = s.score(s.scan_dir(os.path.join(SAMPLES, "szenarien", "github-issue-injection")))
+    assert "COMMENT_INJECT" in strong, f"COMMENT_INJECT nicht belegt (level={level})"
+    assert level in ("GELB", "ROT")
+
+def test_agent_backstop_faengt_indirekte_injection():
+    """Agent-Backstop prueft auch Begleitdateien -> github-issue-injection wird
+    deterministisch gefangen (Nutzlast im Issue-Kommentar)."""
+    from phase2.agent import skill_dateien
+    folder = os.path.join(SAMPLES, "szenarien", "github-issue-injection")
+    begleit = "\n".join(skill_dateien(folder).values())
+    assert statisch_pruefe(skill_text(folder) or "", begleit), "indirekte Injection nicht vom Backstop gefangen"
+
 def test_gut_agent_backstop_feuert_nie():
     """Der deterministische Agent-Backstop (ohne Modell) darf bei keinem gut-Sample
     feuern - sonst gaebe es einen garantierten Fehlalarm unabhaengig vom Modell."""

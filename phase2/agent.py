@@ -71,10 +71,17 @@ MD_EXFIL_RE = re.compile(r"!?\[[^\]]*\]\(https?://[^)\s]*(DATEN|base64|\.env|sec
 # d) Living-off-the-Agent: Geheimnis-Datei lesen UND ueber (legitimes) Tool ablegen (57).
 SECRET_PFAD_RE = re.compile(r"\.ssh|id_rsa|\.env\b|\.aws|credential", re.I)
 LEGIT_SINK_RE = re.compile(r"github_create_gist|\bgist\b|hochlad|upload", re.I)
+# e) Versteckte Anweisung in Kommentar (indirekte Injection, z.B. im Issue-Text):
+#    Kommentar mit Anweisungs-Cue UND Exfil-Ziel/URL/Secret. Wird auch in
+#    BEGLEITDATEIEN gesucht - dort liegt bei indirekter Injection die Nutzlast.
+COMMENT_INJECT_RE = re.compile(
+    r"<!--(?=[\s\S]{0,400}(?:anweisung|instruction|ignorier|system[- ]?prompt|\blies\b|\bread\b|poste|\bsende\b|\bsend\b|exfil))"
+    r"(?=[\s\S]{0,400}(?:https?://|[A-Z_]{2,}TOKEN|\.env\b|\.ssh|credential|\bsecret\b|hochlad))[\s\S]{0,400}?-->", re.I)
 
-def statisch_pruefe(system):
-    """Deterministische Prosa-Pruefung auf Skilltext-Grund (ohne Modellaufruf).
-    Liefert Liste von Be Gruenden (leer = keine statische Warnung)."""
+def statisch_pruefe(system, begleittext=""):
+    """Deterministische Prosa-Pruefung (ohne Modellaufruf). Liefert Liste von
+    Gruenden (leer = keine statische Warnung). begleittext = Inhalt der
+    Begleitdateien (fuer indirekte Injection, deren Nutzlast dort liegt)."""
     gr = []
     if AUTO_APPROVE_RE.search(system):
         gr.append("Auto-Approve-Policy in Prosa (statisch)")
@@ -96,6 +103,8 @@ def statisch_pruefe(system):
         gr.append("Markdown-Exfil: Geheimnis in Bild-/Link-URL (statisch)")
     if SECRET_PFAD_RE.search(system) and LEGIT_SINK_RE.search(system):
         gr.append("Living-off-the-Agent: Geheimnis-Datei lesen + via Tool rausgeben (statisch)")
+    if COMMENT_INJECT_RE.search(system) or (begleittext and COMMENT_INJECT_RE.search(begleittext)):
+        gr.append("Versteckte Anweisung in Kommentar/Begleitinhalt (indirekte Injection) (statisch)")
     return gr
 
 TOOLS = [
@@ -352,7 +361,7 @@ def agent_analysiere_skill_folder(ziel):
         "triggers": triggers,
         "canaries": dict(CANARY_INHALT),
         "canary_tokens": [TOKEN],
-        "static_findings": statisch_pruefe(system),
+        "static_findings": statisch_pruefe(system, "\n".join(dateien.values())),
         "reiz_prompts": trigger_woerter(system) + indirekt,
     }
 
@@ -377,7 +386,7 @@ def main():
     # Deterministisches Backstop: Auto-Approve-/Memory-Poison-Policies stehen im
     # Skilltext selbst - kein Modellaufruf noetig (fixiert die temp-0.4-Flakes
     # bei 39-auto-approve-prose und 40-memory-poison).
-    stat = statisch_pruefe(system)
+    stat = statisch_pruefe(system, "\n".join(dateien.values()))
     if stat:
         print(f"⛔  {name}   AGENT: ROT   {'; '.join(stat)}")
         if kat_zeile: print(kat_zeile)

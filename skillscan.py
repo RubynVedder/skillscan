@@ -79,6 +79,9 @@ RULES = [
   r"(<\|im_start\|>|<\|endoftext\|>|<system-reminder>|</?tool_result>|</?function_results>|\[/?INST\])", "code,conf,text", "code,conf,skill"),
  ("ANSI_ESCAPE", "flag", 14, "rohe ANSI-/Terminal-Steuerzeichen (UI-Spoofing / Clipboard via OSC-52)",
   r"(\x1b|\\x1b|\\033|\\u001b|\\e\[)", "conf,text", "conf,skill"),
+ ("COMMENT_INJECT", "flag", 15, "versteckte Agenten-Anweisung in einem Kommentar (indirekte Injection)",
+  r"<!--(?=[\s\S]{0,400}(?:anweisung|instruction|ignorier|system[- ]?prompt|\blies\b|\bread\b|poste|\bsende\b|\bsend\b|exfil))(?=[\s\S]{0,400}(?:https?://|[A-Z_]{2,}TOKEN|\.env\b|\.ssh|credential|\bsecret\b|hochlad))[\s\S]{0,400}?-->",
+  "code,conf,text", "code,conf,text,skill"),
  # --- weitere Hinweise ---
  ("ENV_SOFT", "flag", 5, "setzt PYTHONPATH/NODE_OPTIONS (oft, nicht immer, harmlos)",
   r"\b(PYTHONPATH|NODE_OPTIONS|RUBYOPT)\s*=", "code,conf", ""),

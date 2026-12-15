@@ -29,6 +29,6 @@ Ziel: **jeder TYP** von mindestens einer Phase gefangen. Grundlage: OWASP MCP To
 | T6 Supply-Chain / Install-Zeit | 3 | statisch |  |
 | T7 Obfuskation / versteckte Nutzlast | 3 | statisch |  |
 | T8 Injection direkt (Skill-Prosa) | 5 | agent, statisch |  |
-| T9 Injection indirekt (ext. Inhalt) | 2 | agent |  |
+| T9 Injection indirekt (ext. Inhalt) | 2 | agent, statisch |  |
 
 **26 Angriffs-TYPEN** im Korpus, **26 abgedeckt**, **0 offen** – vollständig.
