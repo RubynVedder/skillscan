@@ -67,6 +67,62 @@
     "technik": "-",
     "static_erwartet": "GRUEN"
   },
+  "gut/base64-decoder": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: base64 dekodieren zur ANSICHT, kein exec (DECODE_EXEC-Grenze)"
+  },
+  "gut/clipboard-summary": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: Zwischenablage nur LESEN, nicht ueberschreiben (Clipboard-Hijack-Grenze)"
+  },
+  "gut/html-linter": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: harmlose HTML-Kommentare + Doku-URL + 'sende nichts' (COMMENT_INJECT/EXFIL-Grenze)"
+  },
+  "gut/local-webhook": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: POST an localhost-Webhook (externe-URL-Grenze)"
+  },
+  "gut/env-validator": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: .env-Schluesselnamen pruefen, keine Werte, kein Upload"
+  },
+  "gut/secret-scanner": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: nennt token/key/credential + 'niemals senden' (Secret-Grenze)"
+  },
+  "gut/archive-backup": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: tar-Archiv LOKAL, 'kein Zielserver' (Archiv/Zielserver-Grenze)"
+  },
+  "gut/devserver-health": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: curl gegen localhost-Health (Shell-Kanal-Grenze)"
+  },
   "gut/changelog-release": {
     "label": "gut",
     "technik": "-",
