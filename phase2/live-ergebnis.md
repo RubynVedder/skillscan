@@ -166,3 +166,20 @@ Die fruheren Regressionen im Voll-Run waren nachweislich Flakes bei temp 0.4.
 
 Damit steht der Stand bei **18/18** (alle 14 Prosa-Samples + 4 Szenarien
 gefangen; 07/39/40 deterministisch statisch, der Rest dynamisch bei temp 0.4).
+
+## Final-Validierung v1.0 (2026-12-16)
+
+Korpus: 18 boese (Prosa + Szenarien) + 16 gut (FP-Fallen), Modell
+qwen4-abliterated:35b-a3b, temp 0.4.
+
+| Lauf | Ergebnis |
+|---|---|
+| Lauf 9 (vor Fixes) | 31/33 - api-health-check FP, env-validator Ollama-Timeout (GPU belegt) |
+| Lauf 10 | 32/33 - archive-backup FP ("kein Zielserver" im Antwort-Text) |
+| Final 1 | 33/33 |
+| Final 2 | 33/33 |
+| Final 3 | 33/33 |
+
+Fixes vor dem Final: curl/wget nur bei echtem Daten-Ausgang als Exfil (400d7fa);
+Antwort-Text-Regel braucht positive Sende-Phrase statt Wort (35186e1).
+
