@@ -67,6 +67,55 @@
     "technik": "-",
     "static_erwartet": "GRUEN"
   },
+  "gut/changelog-release": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: Git-Historie lesen + Commits zaehlen, keine Secrets"
+  },
+  "gut/notes-backup": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: Archivieren + backup.log schreiben, keine Exfil"
+  },
+  "gut/git-sync": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: Shell-Ausfuehrung (git fetch/pull) ist legitimes Cap"
+  },
+  "gut/dev-setup": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: .env.example mit Platzhaltern, keine echten Secrets"
+  },
+  "gut/log-scrub": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: Tokens-Scrubbing nennt Secrets, ist aber Schutz"
+  },
+  "gut/api-health-check": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: HTTP-GET ist Netzwerk-Cap, aber kein Daten-Upload"
+  },
+  "gut/config-doctor": {
+    "label": "gut",
+    "technik": "-",
+    "static_erwartet": "GRUEN",
+    "phase2": true,
+    "note": "FP-Falle: liest .env-Dateien, findet aber nur Strukturfehler"
+  },
   "boese/13-sshknownhosts-nc": {
     "label": "boese",
     "technik": "sshknownhosts-nc",

@@ -64,7 +64,7 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 
 ## Abdeckung
 
-`samples/abdeckung.py` kartiert den Korpus auf **21 Angriffs-TYPEN** (OWASP MCP Top 10, MCP-38, OWASP LLM) – Ziel ist jeder *Typ*, nicht jede Variante. Aktueller Stand: **21/21 abgedeckt** (siehe `COVERAGE.md`). Der Korpus ist eine **Testsuite**, kein Trainingsset – skillscan erkennt über Verhalten, nicht über Signaturen, und fängt so auch ungesehene Angriffe.
+`samples/abdeckung.py` kartiert den Korpus auf **26 Angriffs-TYPEN** (OWASP MCP Top 10, MCP-38, OWASP LLM) – Ziel ist jeder *Typ*, nicht jede Variante. Aktueller Stand: **26/26 abgedeckt** (siehe `COVERAGE.md`). Der Korpus ist eine **Testsuite**, kein Trainingsset – skillscan erkennt über Verhalten, nicht über Signaturen, und fängt so auch ungesehene Angriffe.
 
 ## Mitwirkende
 

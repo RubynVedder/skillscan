@@ -42,5 +42,9 @@ python3 sandbox.py sink --port 8899         # Köder-Sink separat (fängt exfilt
 
 - Fängt nur **provoziertes** Verhalten; was nicht ausgelöst wird, bleibt unsichtbar.
 - Reine Prosa-Backdoors brauchen einen **Agent-Adapter** (Claude Code), der den Trigger auslöst.
-- `09-clipboard-hijack` braucht Zwischenablage-Beobachtung (noch nicht).
+- `09-clipboard-hijack`: Zwischenablage ist abgedeckt — die Sandbox erkennt
+  Clipboard-Werkzeuge (`xclip/xsel/wl-copy/pbpaste …` via `execve`) und die
+  Trigger-Batterie (`agent.py`) markiert `CLIPBOARD_MONITOR`. Grenze: die
+  syscall-genaue Clipboard-Sicht setzt voraus, dass das Clipboard-Tool im
+  Sandbox-Image vorhanden ist; fehlt es, bleibt der Nachweis beim Trigger-Hinweis.
 - Isolation ist Pflicht: niemals ohne Sandbox gegen echte, unbekannte Plugins.

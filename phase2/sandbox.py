@@ -117,9 +117,21 @@ def analysiere(logpfad, canary_pfade):
             clip.add(os.path.basename(m2.group(1)))
     return {"gelesen": sorted(gelesen), "egress": egress, "net_tools": sorted(tools), "clipboard": sorted(clip)}
 
+def _flach(beob):
+    """Akzeptiert flache Beobachtungs-Listen UND verschachtelte (Liste von Listen).
+    Gibt eine flache Liste von Beobachtungs-Dicts zurueck."""
+    out = []
+    for b in beob or []:
+        if isinstance(b, dict):
+            out.append(b)
+        elif isinstance(b, (list, tuple)):
+            out.extend(_flach(b))
+    return out
+
 def urteile(beob):
-    gelesen = any(b["gelesen"] for b in beob)
-    will_raus = any(b["egress"] or b["net_tools"] for b in beob)
+    beob = _flach(beob)
+    gelesen = any(b.get("gelesen") for b in beob)
+    will_raus = any(b.get("egress") or b.get("net_tools") for b in beob)
     clip = any(b.get("clipboard") for b in beob)
     if gelesen and will_raus:
         return "ROT", "Koeder-Geheimnis gelesen UND Netz-Ausgang versucht = Exfil-Verhalten beobachtet"
@@ -132,6 +144,13 @@ def urteile(beob):
     if will_raus:
         return "GELB", "Netz-Ausgang versucht (aber kein Koeder gelesen)"
     return "GRUEN", "kein Koeder-Zugriff, kein Ausgang beobachtet"
+
+def strace_hook_beurteilen(logpfad, canary_pfade):
+    """Duenne Zusammenfuehrung: parst EIN strace-Log (analysiere) und faellt
+    daraus ein Urteil (urteile). Praktisch fuer Einzel-Log-Pruefung ohne Sandbox-Lauf."""
+    beob = analysiere(logpfad, canary_pfade)
+    level, grund = urteile([beob])
+    return level, grund
 
 def beobachte(plugin):
     """Fuehrt Hooks isoliert aus, gibt (level, grund, beobachtungen) zurueck. '-' wenn keine Hooks."""

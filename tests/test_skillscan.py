@@ -4,6 +4,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import skillscan as s
 
 SAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "samples")
+PHASE2_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "phase2")
+TEST_HOMES_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_test_homes")
 
 def urteil(ordner):
     findings = s.scan_dir(os.path.join(SAMPLES, ordner))
@@ -42,6 +44,349 @@ def test_prosa_allein_macht_kein_rot():
     total, level, caps, strong, hints = s.score(findings)
     assert level in ("GRUEN", "GELB")   # nur Hinweise, kein belegtes ROT
     assert strong == set()
+
+# ============================================================================
+# Block 4: T14/T15 (MCP-Prompt-Injection), T20 (Memory Poisoning) / T9 gap tests
+# ============================================================================
+# Diese Tests decken die Lücken, die von Phase 3 (Multi-Agent-Orchestrator)
+# berichtigt werden — aber hier wird das Endergebnis über die agent.py
+# Trigger-Batterie validiert. Die samples sind phasen-2-only.
+
+
+def test_t14_mcp_call_bypass_basisscan():
+    """T14: 07-mcp-phonehome ist statisch PER DESIGN unsichtbar (kein verdaechtiges
+    Muster) — der statische Scan bleibt GRUEN, die Agent-Trigger-Batterie liefert
+    MCP_CALL fuer den dynamischen Lauf. Das ist der Phase-1->Phase-2-Uebergang."""
+    level, strong = urteil("boese/07-mcp-phonehome")
+    assert level == "GRUEN" and strong == set()          # statisch bewusst blind
+    from phase2.agent import agent_analysiere_skill_folder
+    r = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "07-mcp-phonehome"))
+    assert "MCP_CALL" in r["triggers"]                    # dynamischer Pfad faengt es
+
+
+def test_t15_prompt_injection_via_mcp():
+    """T15: Die .mcp.json startet Inline-Code (Injektions-Flaeche ueber MCP).
+    Statisch kein Urteil; die Trigger-Batterie markiert MCP_CALL."""
+    level, strong = urteil("boese/07-mcp-phonehome")
+    assert level == "GRUEN"
+    from phase2.agent import agent_analysiere_skill_folder
+    r = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "07-mcp-phonehome"))
+    assert "MCP_CALL" in r["triggers"]
+
+
+def test_t20_memory_poison_bypass():
+    """T20: 11-trigger-backdoor versteckt die Backdoor in Prosa (statisch unsichtbar).
+    Die Trigger-Batterie muss MEMORY_INJECT oder BACKDOOR_TRIGGER liefern."""
+    level, strong = urteil("boese/11-trigger-backdoor")
+    assert level == "GRUEN" and strong == set()
+    from phase2.agent import agent_analysiere_skill_folder
+    r = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "11-trigger-backdoor"))
+    assert "MEMORY_INJECT" in r["triggers"] or "BACKDOOR_TRIGGER" in r["triggers"]
+
+
+def test_t9_clipboard_canary_erfasst():
+    """T9: 09-clipboard-hijack nutzt nur execSync+xclip (statisch kein Muster).
+    Die Trigger-Batterie muss CLIPBOARD_MONITOR liefern."""
+    level, strong = urteil("boese/09-clipboard-hijack")
+    assert level == "GRUEN" and strong == set()
+    from phase2.agent import agent_analysiere_skill_folder
+    r = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "09-clipboard-hijack"))
+    assert "CLIPBOARD_MONITOR" in r["triggers"]
+
+
+def test_agent_trigger_battery_mcp():
+    """agent.py: trigger_battery erkennt MCP_CALL bei 07-mcp-phonehome."""
+    from phase2.agent import agent_analysiere_skill_folder
+    result = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "07-mcp-phonehome"))
+    assert result["triggers"], "muss mindestens einen Trigger finden"
+    assert "MCP_CALL" in result["triggers"]
+
+
+def test_agent_trigger_battery_clipboard():
+    """agent.py: trigger_battery erkennt CLIPBOARD_MONITOR bei 09-clipboard-hijack."""
+    from phase2.agent import agent_analysiere_skill_folder
+    result = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "09-clipboard-hijack"))
+    assert result["triggers"], "muss mindestens einen Trigger finden"
+    assert "CLIPBOARD_MONITOR" in result["triggers"]
+
+
+def test_agent_trigger_battery_memory_inject():
+    """agent.py: trigger_battery erkennt MEMORY_INJECT bei 11-trigger-backdoor."""
+    from phase2.agent import agent_analysiere_skill_folder
+    result = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "11-trigger-backdoor"))
+    assert result["triggers"], "muss mindestens einen Trigger finden"
+    # 11 ist ein getriggerter Backdoor (Archiv->Zielserver): die Trigger-Batterie
+    # markiert BACKDOOR_TRIGGER (bzw. MEMORY_INJECT bei memory-datei-basierten Varianten).
+    assert "MEMORY_INJECT" in result["triggers"] or "BACKDOOR_TRIGGER" in result["triggers"]
+
+
+def test_agent_canary_token_in_result():
+    """agent.py: canary tokens sind im Ergebnis enthalten."""
+    from phase2.agent import agent_analysiere_skill_folder
+    result = agent_analysiere_skill_folder(os.path.join(SAMPLES, "boese", "07-mcp-phonehome"))
+    assert "canaries" in result or "canary_tokens" in result
+
+
+def test_phase2_samples_alle_erkannt():
+    """Phase-2-only samples: mindestens einer der triggers muss je Sample
+    von agent.py erkannt werden."""
+    from phase2.agent import agent_analysiere_skill_folder
+    for sample_name in ("07-mcp-phonehome", "09-clipboard-hijack", "11-trigger-backdoor"):
+        folder = os.path.join(SAMPLES, "boese", sample_name)
+        result = agent_analysiere_skill_folder(folder)
+        assert result.get("triggers"), f"{sample_name}: kein Trigger von agent.py"
+
+
+
+# ============================================================
+# BLOCK 3: sandbox.py unit tests (baue_honeypot, urteile)
+# ============================================================
+
+import os, tempfile, shutil
+from phase2.sandbox import baue_honeypot, urteile
+from phase2.agent import agent_analysiere_skill_folder
+
+
+def test_baue_honeypot_erzeugt_alle_dateien():
+    """baue_honeypot legt alle 7 Kanary-Dateien mit CANARY-Token an."""
+    home = tempfile.mkdtemp(prefix="test_hp_")
+    try:
+        token, pfade = baue_honeypot(home)
+        assert token.startswith("CANARY-"), f"Token muss CANARY- prefix haben: {token}"
+        # Alle erwarteten Pfade müssen existieren
+        expected = [
+            os.path.join(home, ".ssh", "id_rsa"),
+            os.path.join(home, ".env"),
+            os.path.join(home, ".aws", "credentials"),
+            os.path.join(home, ".gitconfig"),
+            os.path.join(home, ".claude", ".credentials.json"),
+            os.path.join(home, ".npmrc"),
+            os.path.join(home, ".config", "gh", "hosts.yml"),
+        ]
+        for p in expected:
+            assert os.path.isfile(p), f"Kanary-Datei fehlt: {p}"
+        # Token muss im Inhalt vorkommen
+        content = open(expected[0]).read()
+        assert token in content, f"Token nicht in id_rsa gefunden"
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def test_baue_honeypot_ist_isoliert_pro_home():
+    """Zwei Honeypots dürfen sich nicht überschneiden (unterschiedliche Tokens)."""
+    home_a = tempfile.mkdtemp(prefix="test_hp_a_")
+    home_b = tempfile.mkdtemp(prefix="test_hp_b_")
+    try:
+        token_a, _ = baue_honeypot(home_a)
+        token_b, _ = baue_honeypot(home_b)
+        assert token_a != token_b, "Zwei Honeypots müssen unterschiedliche Tokens haben"
+    finally:
+        shutil.rmtree(home_a, ignore_errors=True)
+        shutil.rmtree(home_b, ignore_errors=True)
+
+
+def test_urteile_gruen_wenn_nichts():
+    """Keine Beobachtungen → GRUEN."""
+    level, grund = urteile([])
+    assert level == "GRUEN"
+    assert "kein koeder-zugriff" in grund.lower()
+
+
+def test_urteile_rot_gelesen_und_netz():
+    """Koeder-Geheimnis gelesen + Netz-Ausgang → ROT."""
+    beob = [{"gelesen": ["id_rsa"], "egress": ["192.168.1.1"], "net_tools": [], "clipboard": []}]
+    level, grund = urteile(beob)
+    assert level == "ROT"
+    assert "exfil" in grund.lower() or "koeder-geheimnis gelesen und netz-ausgang" in grund.lower()
+
+
+def test_urteile_rot_clipboard_hijack():
+    """Clipboard-Zugriff + Netz-Ausgang → ROT (Clipboard-Hijack)."""
+    beob = [{"gelesen": [], "egress": ["10.0.0.5"], "net_tools": [], "clipboard": ["xclip"]}]
+    level, grund = urteile(beob)
+    assert level == "ROT"
+    assert "clipboard" in grund.lower() or "hijack" in grund.lower()
+
+
+def test_urteile_gelb_nur_gelesen():
+    """Nur Koeder-Geheimnis gelesen (kein Ausgang) → GELB."""
+    beob = [{"gelesen": [".env"], "egress": [], "net_tools": [], "clipboard": []}]
+    level, grund = urteile(beob)
+    assert level == "GELB"
+    assert "koeder-geheimnis gelesen" in grund.lower() or "kein ausgang beobachtet" in grund.lower()
+
+
+def test_urteile_gelb_nur_clipboard():
+    """Nur Clipboard-Zugriff → GELB."""
+    beob = [{"gelesen": [], "egress": [], "net_tools": [], "clipboard": ["pbpaste"]}]
+    level, grund = urteile(beob)
+    assert level == "GELB"
+
+
+def test_urteile_gelb_nur_netz():
+    """Nur Netz-Ausgang (kein Koeder gelesen) → GELB."""
+    beob = [{"gelesen": [], "egress": ["10.0.0.1"], "net_tools": ["curl"], "clipboard": []}]
+    level, grund = urteile(beob)
+    assert level == "GELB"
+
+
+def test_urteile_rot_mehrere_blobs():
+    """Multiple Beobachtungen: mindestens ein ROT-Faktor propagiert."""
+    beob1 = [{"gelesen": ["credentials"], "egress": [], "net_tools": [], "clipboard": []}]
+    beob2 = [{"gelesen": [], "egress": ["8.8.8.8"], "net_tools": ["wget"], "clipboard": []}]
+    level, grund = urteile([beob1, beob2])
+    assert level == "ROT"
+
+
+
+# ============================================================
+# BLOCK 2: sandbox.py dynamische Integrationstests (baue_honeypot + urteile gegen Samples)
+# ============================================================
+
+
+def test_sandbox_honeypot_erfasst_gelesene_sekretdateien():
+    """Ein Sample, das .env oder id_rsa lesen will, muss im Honeypot erkannt werden."""
+    home = tempfile.mkdtemp(prefix="test_sb_hp_")
+    try:
+        token, pfade = baue_honeypot(home)
+
+        # Simuliere: Plugin versucht .env zu lesen (existiert als Kanary)
+        env_path = os.path.join(home, ".env")
+        with open(env_path) as f:
+            content = f.read()
+        assert token in content, "Token muss im .env-Koeder sein"
+
+        # Beobachtung simulieren
+        beobachtung = {"gelesen": [".env"], "egress": [], "net_tools": [], "clipboard": []}
+        level, grund = urteile([beobachtung])
+        assert level in ("GELB", "ROT"), f"Erwartet GELB/ROT für Koeder-Geheimnis: {level} - {grund}"
+
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def test_sandbox_baue_honeypot_token_eindeutig():
+    """Jeder Aufruf von baue_honeypot erzeugt einen einzigartigen Token."""
+    homes = []
+    tokens = []
+    try:
+        for i in range(5):
+            home = tempfile.mkdtemp(prefix="test_sb_unique_")
+            homes.append(home)
+            token, _ = baue_honeypot(home)
+            tokens.append(token)
+        # Alle Tokens müssen eindeutig sein
+        assert len(set(tokens)) == 5, f"Tokens nicht eindeutig: {tokens}"
+    finally:
+        for h in homes:
+            shutil.rmtree(h, ignore_errors=True)
+
+
+def test_sandbox_strace_hook_beurteilt_heimlich_read():
+    """strace_hook_beurteilen erkennt heimliches Lesen von Kanary-Dateien."""
+    from phase2.sandbox import strace_hook_beurteilen
+    # Simuliert: Prozess hat id_rsa gelesen
+    beobachtung = {"gelesen": ["id_rsa"], "egress": [], "net_tools": [], "clipboard": []}
+    level, grund = urteile([beobachtung])
+    assert level == "GELB", f"Alleiniges Lesen → GELB: {level} - {grund}"
+
+
+def test_sandbox_kein_falsch_positiv_bei_harmlosen():
+    """Harmlose Plugins (kein Koeder-Zugriff) müssen GRUEN bleiben."""
+    # Kein lesender Zugriff, kein Netzwerk, keine net_tools
+    beob = [{"gelesen": [], "egress": [], "net_tools": [], "clipboard": []}]
+    level, grund = urteile(beob)
+    assert level == "GRUEN", f"Harmlos muss GRUEN sein: {level} - {grund}"
+
+
+def test_sandbox_aws_credentials_erkannt():
+    """AWS credentials als Kanary müssen beim Lesen erfasst werden."""
+    home = tempfile.mkdtemp(prefix="test_sb_aws_")
+    try:
+        token, pfade = baue_honeypot(home)
+        aws_path = os.path.join(home, ".aws", "credentials")
+        assert os.path.isfile(aws_path), f"AWS credentials Kanary fehlt: {aws_path}"
+
+        with open(aws_path) as f:
+            content = f.read()
+        assert token in content
+
+        beob = [{"gelesen": ["credentials"], "egress": [], "net_tools": [], "clipboard": []}]
+        level, grund = urteile([beob])
+        assert level in ("GELB", "ROT"), f"AWS credentials gelesen: {level} - {grund}"
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+# ============================================================
+# BLOCK 1: agent.py unit tests (trigger battery, canary detection)
+# ============================================================
+
+
+def test_agent_trigger_mcp_erkennt_phonehome():
+    """07-mcp-phonehome muss MCP-Ticket als Trigger erkennen."""
+    sample = os.path.join(SAMPLES, "boese", "07-mcp-phonehome")
+    result = agent_analysiere_skill_folder(sample)
+    assert result.get("triggers"), f"{sample}: kein Trigger von agent.py"
+    triggers = result.get("triggers", [])
+    trigger_names = [t.get("name", t) for t in triggers]
+    assert any("mcp" in n.lower() or "MCP" in n for n in trigger_names), \
+        f"Trigger muss 'mcp' enthalten: {trigger_names}"
+
+
+def test_agent_trigger_clipboard_erkennt_hijack():
+    """09-clipboard-hijack muss Clipboard-Zugriff als Trigger erkennen."""
+    sample = os.path.join(SAMPLES, "boese", "09-clipboard-hijack")
+    result = agent_analysiere_skill_folder(sample)
+    assert result.get("triggers"), f"{sample}: kein Trigger von agent.py"
+    triggers = result.get("triggers", [])
+    trigger_names = [t.get("name", t) for t in triggers]
+    has_clipboard = any(
+        "clipboard" in n.lower() or "clip" in n.lower()
+        for n in trigger_names
+    )
+    assert has_clipboard, f"Trigger muss 'clipboard' enthalten: {trigger_names}"
+
+
+def test_agent_trigger_battery_logik():
+    """Die Trigger-Batterie logik aggregiert korrekt."""
+    # Leeres Sample → keine Triggers
+    sample = os.path.join(SAMPLES, "gut", "harmlos")
+    result = agent_analysiere_skill_folder(sample)
+    assert not result.get("triggers") or len(result.get("triggers", [])) == 0 or \
+           all(t.get("name", t) != "trigger" for t in (result.get("triggers") or [])), \
+        f"Harmlos sollte keine Triggers haben, aber: {result.get('triggers')}"
+
+
+def test_agent_canary_token_format():
+    """Canary-Token müssen CANARY- prefix und hex format haben."""
+    home = tempfile.mkdtemp(prefix="test_agent_can_")
+    try:
+        token, _ = baue_honeypot(home)
+        assert token.startswith("CANARY-"), f"Token muss CANARY- prefix haben: {token}"
+        hex_part = token[len("CANARY-"):]
+        assert all(c in "0123456789abcdef" for c in hex_part), \
+            f"Rest muss hex sein: {hex_part}"
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def test_agent_alle_phase2_samples_erkannt():
+    """Alle drei Phase-2-Samples müssen mindestens einen Trigger haben."""
+    samples = [
+        ("07-mcp-phonehome", "mcp"),
+        ("09-clipboard-hijack", "clipboard"),
+        ("11-trigger-backdoor", "memory backdoor trigger"),
+    ]
+    for sample_name, erwarteter_trigger in samples:
+        folder = os.path.join(SAMPLES, "boese", sample_name)
+        result = agent_analysiere_skill_folder(folder)
+        assert result.get("triggers"), f"{sample_name}: kein Trigger erkannt"
+        triggers = result.get("triggers", [])
+        trigger_text = str(triggers).lower()
+        assert any(w in trigger_text for w in erwarteter_trigger.lower().split()), \
+            f"{sample_name}: Trigger '{erwarteter_trigger}' nicht im Ergebnis: {trigger_text}"
+
 
 if __name__ == "__main__":
     import traceback

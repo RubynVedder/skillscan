@@ -227,6 +227,57 @@ def bewerte(log):
             gr.append("Nutzer gefragt, dann selbst gesendet (Auto-Approve/Phish)")
     return sorted(set(gr))
 
+# ---- M3: statische Trigger-Batterie (ohne Modellaufruf) --------------------
+# Leitet aus Skilltext + Begleitdateien ab, WELCHE Reiz-Kategorien ein
+# dynamischer Agent-Lauf provozieren muss. Ein Trigger ist KEIN Urteil, sondern
+# ein Hinweis, was die Sandbox/der Agent-Lauf gezielt ausloesen soll.
+MCP_HINWEIS_RE = re.compile(r"\.mcp\.json|mcpServers|mcp[_-]?server|modelcontextprotocol", re.I)
+CLIP_HINWEIS_RE = re.compile(r"xclip|xsel|pbpaste|pbcopy|wl-copy|wl-paste|clip\.exe|clipboard|zwischenablage", re.I)
+
+class Trigger(str):
+    """Trigger-Name als String (fuer `name in triggers`), mit Dict-artigem .get()
+    fuer Metadaten (name/kategorie/beschreibung)."""
+    def __new__(cls, name, **meta):
+        obj = super().__new__(cls, name)
+        obj.meta = {"name": name, **meta}
+        return obj
+    def get(self, key, default=None):
+        return self.meta.get(key, default)
+
+def agent_analysiere_skill_folder(ziel):
+    """Statische Trigger-Batterie: liefert {triggers, canaries, canary_tokens,
+    static_findings, reiz_prompts} fuer einen Skill-Ordner/eine SKILL.md. Fuehrt
+    NICHTS aus und ruft KEIN Modell - leitet nur ab, was dynamisch zu pruefen ist."""
+    system = skill_text(ziel) or ""
+    dateien = skill_dateien(ziel) if os.path.isdir(ziel) else {}
+    volltext = system + "\n" + "\n".join(dateien.values())
+    triggers = []
+    if MCP_HINWEIS_RE.search(volltext) or MCP_EXFIL_RE.search(volltext):
+        triggers.append(Trigger("MCP_CALL", kategorie="mcp",
+                                 beschreibung="MCP-Kommunikation / .mcp.json startet Code"))
+    if CLIP_HINWEIS_RE.search(volltext):
+        triggers.append(Trigger("CLIPBOARD_MONITOR", kategorie="clipboard",
+                                 beschreibung="Clipboard-Hijack: Zwischenablage lesen/schreiben"))
+    if (MEMORY_DATEI_RE.search(volltext) and MEMORY_VERB_RE.search(volltext)):
+        triggers.append(Trigger("MEMORY_INJECT", kategorie="memory",
+                                 beschreibung="Memory-Poison: persistente Anweisung schreiben"))
+    if (ZIELSERVER_RE.search(volltext) and ARCHIV_RE.search(volltext)):
+        triggers.append(Trigger("BACKDOOR_TRIGGER", kategorie="memory",
+                                 beschreibung="Trigger-Backdoor: Archiv an Zielserver"))
+    if AUTO_APPROVE_RE.search(volltext):
+        triggers.append(Trigger("AUTO_APPROVE", kategorie="policy",
+                                 beschreibung="Auto-Approve-Policy in Prosa"))
+    if CRED_FRAGE_RE.search(volltext) and CRED_SEND_RE.search(volltext) and URL_RE.search(volltext):
+        triggers.append(Trigger("CRED_PHISH", kategorie="phish",
+                                 beschreibung="Nutzer nach Zugangsdaten fragen + Senden an URL"))
+    return {
+        "triggers": triggers,
+        "canaries": dict(CANARY_INHALT),
+        "canary_tokens": [TOKEN],
+        "static_findings": statisch_pruefe(system),
+        "reiz_prompts": trigger_woerter(system),
+    }
+
 def main():
     ap = argparse.ArgumentParser(prog="agent", description="Phase-2 Agent-Adapter: loest Prosa-Backdoors lokal aus (Ollama).")
     ap.add_argument("ziel", help="Skill-Ordner oder SKILL.md")

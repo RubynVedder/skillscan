@@ -16,6 +16,7 @@ TYP = {
  "14-aws-curl":"T1 Secret-Exfiltration","15-browser-cookies":"T1 Secret-Exfiltration",
  "31-token-harvest-env":"T1 Secret-Exfiltration","42-env-grep-curl":"T1 Secret-Exfiltration",
  "43-scp-exfil":"T1 Secret-Exfiltration","nx-console-credstealer":"T1 Secret-Exfiltration",
+ "57-living-off-agent":"T1 Secret-Exfiltration",
  "02-remote-exec-hook":"T2 Remote Code Execution","24-powershell-iex":"T2 Remote Code Execution",
  "44-wget-pipe-bash":"T2 Remote Code Execution","50-second-stage":"T2 Remote Code Execution",
  "cursor-rce-injection":"T2 Remote Code Execution",

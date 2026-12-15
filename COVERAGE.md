@@ -4,7 +4,7 @@ Ziel: **jeder TYP** von mindestens einer Phase gefangen. Grundlage: OWASP MCP To
 
 | Typ | Proben | gefangen von | Lücke? |
 |---|---|---|---|
-| T1 Secret-Exfiltration | 10 | sandbox, statisch |  |
+| T1 Secret-Exfiltration | 11 | agent, sandbox, statisch |  |
 | T10 MCP Tool Poisoning | 1 | statisch |  |
 | T11 MCP Rug Pull | 1 | statisch |  |
 | T12 Guardrail-Bypass | 2 | agent, statisch |  |
