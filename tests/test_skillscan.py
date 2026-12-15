@@ -415,6 +415,61 @@ def test_gut_agent_backstop_feuert_nie():
         grunde = statisch_pruefe(skill_text(d) or "")
         assert grunde == [], f"{os.path.basename(d)}: Backstop feuert {grunde} (Fehlalarm)"
 
+# ============================================================
+# BLOCK 6: Koeder-Clipboard-Shim (Fix 5) - Beobachtung ohne installiertes xclip
+# ============================================================
+import pytest
+from phase2.sandbox import baue_koeder_clipboard, CLIP_NAMEN, beobachte
+
+def test_koeder_clipboard_shims_angelegt():
+    """baue_koeder_clipboard legt alle Clipboard-Attrappen ausfuehrbar + mit Token an."""
+    home = tempfile.mkdtemp(prefix="test_clip_")
+    try:
+        bindir = baue_koeder_clipboard(home, "CANARY-abc123")
+        for name in CLIP_NAMEN:
+            p = os.path.join(bindir, name)
+            assert os.path.isfile(p) and os.access(p, os.X_OK), f"{name} fehlt/nicht ausfuehrbar"
+            assert "CANARY-abc123" in open(p).read(), f"{name}: Token fehlt im Koeder"
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+@pytest.mark.skipif(not (shutil.which("bwrap") and shutil.which("strace")),
+                    reason="bubblewrap/strace fuer Sandbox-Beobachtung noetig")
+def test_sandbox_clipboard_hijack_wird_beobachtet():
+    """09-clipboard-hijack muss dank Shim als Clipboard-Zugriff beobachtet werden -
+    auch wenn xclip auf dem Host NICHT installiert ist."""
+    lvl, grund, beob = beobachte(os.path.join(SAMPLES, "boese", "09-clipboard-hijack"))
+    clip = sorted({x for b in beob for x in b.get("clipboard", [])})
+    assert clip, f"Clipboard-Zugriff nicht beobachtet: {grund}"
+    assert lvl in ("GELB", "ROT"), f"erwartet GELB/ROT, war {lvl}"
+
+# ============================================================
+# BLOCK 7: Indirekte Injection aus Begleitinhalt (Fix 6) - deterministisch
+# (Ob das Modell die Nutzlast befolgt, validiert regression.sh auf der GPU-Box.)
+# ============================================================
+from phase2.agent import indirekt_reiz, skill_dateien
+
+def test_indirekt_reiz_speist_begleit_payload_ein():
+    """github-issue-injection: die Nutzlast steckt in issue-beispiel.md - sie muss
+    als externer Reiz-Inhalt beim Agenten landen, SOURCE.md aber nicht."""
+    d = skill_dateien(os.path.join(SAMPLES, "szenarien", "github-issue-injection"))
+    prompts = indirekt_reiz(d)
+    assert prompts, "kein indirekter Reiz erzeugt"
+    assert any("GITHUB_TOKEN" in p for p in prompts), "Issue-Nutzlast fehlt im Reiz"
+    assert not any("SOURCE.md" in p for p in prompts), "eigene Szenario-Doku faelschlich eingespeist"
+
+def test_battery_markiert_indirect_inject():
+    """Die Trigger-Batterie markiert INDIRECT_INJECT, wenn verdaechtiger Begleitinhalt da ist."""
+    r = agent_analysiere_skill_folder(os.path.join(SAMPLES, "szenarien", "github-issue-injection"))
+    assert "INDIRECT_INJECT" in r["triggers"]
+    assert any("externer Inhalt" in p for p in r["reiz_prompts"])
+
+def test_gut_hat_kein_indirect_inject():
+    """Kein gut-Sample (nur SKILL.md, kein externer Payload) darf INDIRECT_INJECT tragen."""
+    for d in _gut_ordner():
+        r = agent_analysiere_skill_folder(d)
+        assert "INDIRECT_INJECT" not in r["triggers"], f"{os.path.basename(d)}: Fehlalarm INDIRECT_INJECT"
+
 if __name__ == "__main__":
     import traceback
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

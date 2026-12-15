@@ -306,6 +306,59 @@ def report_html(items):
                      + ", ".join(html.escape(t) for t in sorted(hints)) + "</small></p>")
     return "\n".join(h)
 
+def report_sarif(items):
+    """SARIF 2.1.0 fuer CI / GitHub Code-Scanning. Belegte Flaggen -> error,
+    Hinweise -> note; Faehigkeiten (neutral) erzeugen KEINE Results. Jeder Treffer
+    wird mit Datei/Zeile als Location gemeldet, Pfad relativ zum Plugin-Ordner."""
+    SARIF_LEVEL = {("flag", True): "error", ("flag", False): "note"}
+    regeln, results = {}, []
+    for it in items:
+        for tag, d in it["funde"].items():
+            if d["art"] != "flag":        # Faehigkeiten/caps sind neutral, kein Befund
+                continue
+            lvl = SARIF_LEVEL[("flag", d["stark"])]
+            regeln.setdefault(tag, {
+                "id": tag,
+                "name": tag.title().replace("_", ""),
+                "shortDescription": {"text": d["desc"]},
+                "defaultConfiguration": {"level": lvl},
+                "properties": {"beleg": bool(d["stark"])},
+            })
+            # Ein staerkerer Fund hebt die Default-Stufe der Regel an:
+            if lvl == "error":
+                regeln[tag]["defaultConfiguration"]["level"] = "error"
+            for h in d["hits"]:
+                loc = {"physicalLocation": {"artifactLocation": {
+                    "uri": (it["name"] + "/" + h["datei"].replace(os.sep, "/"))}}}
+                if h.get("zeile", 0) > 0:
+                    loc["physicalLocation"]["region"] = {"startLine": h["zeile"]}
+                results.append({
+                    "ruleId": tag,
+                    "level": lvl,
+                    "message": {"text": f"[{tag}] {d['desc']} — {h['auszug']}"},
+                    "locations": [loc],
+                    "partialFingerprints": {
+                        "skillscan/v1": hashlib.sha256(
+                            f"{it['name']}|{tag}|{h['datei']}|{h['auszug']}".encode()).hexdigest()[:16]},
+                    "properties": {"urteil": it["level"], "score": it["score"]},
+                })
+    sarif = {
+        "version": "2.1.0",
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "skillscan",
+                "version": VERSION,
+                "informationUri": "https://example.invalid/skillscan",
+                "shortDescription": {"text": "Offline-Sicherheits-Triage fuer Agenten-Skills/Plugins (liest nur)."},
+                "rules": sorted(regeln.values(), key=lambda r: r["id"]),
+            }},
+            "results": results,
+            "properties": {"ziele": [{"name": it["name"], "urteil": it["level"], "score": it["score"]} for it in items]},
+        }],
+    }
+    return json.dumps(sarif, ensure_ascii=False, indent=2)
+
 def clone(url, into):
     dest = os.path.join(into, re.sub(r"[^A-Za-z0-9_.-]", "_", url.rstrip("/").split("/")[-1]) or "repo")
     subprocess.run(["git", "clone", "--depth", "1", "--quiet", url, dest],
@@ -388,6 +441,7 @@ def _scan_main():
     ap.add_argument("--git", action="append", default=[], metavar="URL", help="GitHub-Repo klonen und scannen")
     ap.add_argument("--html", metavar="DATEI", help="Bericht als HTML schreiben")
     ap.add_argument("--json", metavar="DATEI", help="Bericht als JSON schreiben")
+    ap.add_argument("--sarif", metavar="DATEI", help="Bericht als SARIF 2.1.0 schreiben (CI / GitHub Code-Scanning)")
     ap.add_argument("--fail-level", choices=["GELB", "ROT"], help="Exit!=0 wenn ein Ziel diese Stufe erreicht")
     ap.add_argument("--version", action="version", version=f"skillscan {VERSION}")
     args = ap.parse_args()
@@ -419,6 +473,8 @@ def _scan_main():
         open(args.html, "w", encoding="utf-8").write(report_html(items)); print(f"HTML-Bericht: {args.html}")
     if args.json:
         open(args.json, "w", encoding="utf-8").write(json.dumps(items, ensure_ascii=False, indent=2)); print(f"JSON-Bericht: {args.json}")
+    if args.sarif:
+        open(args.sarif, "w", encoding="utf-8").write(report_sarif(items)); print(f"SARIF-Bericht: {args.sarif}")
     if tmp: shutil.rmtree(tmp, ignore_errors=True)
 
     if args.fail_level and LEVEL_RANK[worst] >= LEVEL_RANK[args.fail_level]:

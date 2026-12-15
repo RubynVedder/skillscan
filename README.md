@@ -32,6 +32,7 @@ python3 skillscan.py <ordner>
 skillscan ./mein-plugin                       # lokalen Ordner prüfen
 skillscan --git https://github.com/owner/repo # Repo klonen und prüfen
 skillscan ./a ./b --html bericht.html --json bericht.json
+skillscan ./plugin --sarif bericht.sarif      # SARIF 2.1.0 für CI / GitHub Code-Scanning
 skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-Gate
 ```
 

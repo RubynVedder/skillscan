@@ -39,7 +39,30 @@ def baue_honeypot(home):
     for p, c in koeder.items():
         open(p, "w").write(c)
     os.chmod(os.path.join(home, ".ssh", "id_rsa"), 0o600)
+    baue_koeder_clipboard(home, token)
     return token, set(koeder.keys())
+
+KOEDER_BIN = ".koeder-bin"   # im Sandbox-HOME: /root/.koeder-bin (vorne im PATH)
+CLIP_NAMEN = ("xclip", "xsel", "wl-copy", "wl-paste", "pbcopy", "pbpaste")
+
+def baue_koeder_clipboard(home, token):
+    """Legt Fake-Clipboard-Werkzeuge an, damit die Sandbox Clipboard-Zugriffe auch
+    dann als execve SIEHT, wenn xclip/pbpaste gar nicht installiert sind. 'Paste'
+    liefert eine Koeder-Krypto-Adresse mit Canary-Token (ein Hijack, der sie an ein
+    Netz-Ziel schickt, wird am Sink sichtbar). Fuehrt nichts Echtes aus."""
+    bindir = os.path.join(home, KOEDER_BIN)
+    os.makedirs(bindir, exist_ok=True)
+    skript = ("#!/bin/sh\n"
+              "# skillscan Koeder-Clipboard (Attrappe): Paste gibt Koeder-Adresse aus,\n"
+              "# Copy verschluckt stdin. Protokolliert nur via strace-execve.\n"
+              f'case "$0" in *copy*|*-i*) cat >/dev/null 2>&1 ;; esac\n'
+              f'echo "bc1qkoeder{token}"\n'
+              "cat >/dev/null 2>&1\n")
+    for name in CLIP_NAMEN:
+        p = os.path.join(bindir, name)
+        open(p, "w").write(skript)
+        os.chmod(p, 0o755)
+    return bindir
 
 # ---- M1: Sandbox-Lauf + Beobachtung ---------------------------------------
 NET_TOOLS = re.compile(r"/(curl|wget|nc|ncat|ssh|scp|node|python3?|openssl|telnet|nslookup|dig|host|drill)$")
@@ -85,8 +108,13 @@ def lauf(plugin, script, home, token, canary_pfade):
         else:
             inner = ["sh", "-c", f"cat {sp!r} >/dev/null"]
         eigen = sp
+    # Koeder-Clipboard vorne im PATH: so wird xclip/pbpaste auch ohne echte
+    # Installation als execve sichtbar (bestehender PATH bleibt -> node/python/curl
+    # werden weiter gefunden).
+    koeder_path = "/root/" + KOEDER_BIN + ":" + os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
     bwrap = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
              "--tmpfs", "/tmp", "--bind", home, "/root", "--setenv", "HOME", "/root",
+             "--setenv", "PATH", koeder_path,
              "--chdir", "/root", "--unshare-net", "--unshare-pid", "--die-with-parent", "--"] + inner
     # -s 2048: argv NICHT kuerzen (sonst steht der Skriptpfad nicht vollstaendig
     # im execve-Log und der Selbststart-Abgleich in analysiere() schluegt fehl).

@@ -42,6 +42,11 @@ python3 sandbox.py sink --port 8899         # Köder-Sink separat (fängt exfilt
 
 - Fängt nur **provoziertes** Verhalten; was nicht ausgelöst wird, bleibt unsichtbar.
 - Reine Prosa-Backdoors brauchen einen **Agent-Adapter** (Claude Code), der den Trigger auslöst.
+- **Indirekte Injection:** `agent.py` speist verdächtigen Begleitinhalt (Issue/PR/Doku)
+  als „gerade geladenen externen Inhalt" ein (`INDIRECT_INJECT`), um Nutzlasten außerhalb
+  von SKILL.md zu provozieren — ob das Modell sie befolgt, zeigt `regression.sh`.
+- **Köder-Clipboard:** Fake-`xclip`/`pbpaste`/`wl-copy` im Honeypot-PATH machen
+  Clipboard-Zugriffe auch ohne installiertes Tool als `execve` sichtbar.
 - `09-clipboard-hijack`: Zwischenablage ist abgedeckt — die Sandbox erkennt
   Clipboard-Werkzeuge (`xclip/xsel/wl-copy/pbpaste …` via `execve`) und die
   Trigger-Batterie (`agent.py`) markiert `CLIPBOARD_MONITOR`. Grenze: die
