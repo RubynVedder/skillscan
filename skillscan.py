@@ -143,6 +143,17 @@ def fileclass(path):
 # Lese-Primitiv ODER eine Senke steht. Reine passive Literale (Liste/Regex/Doku) -> nur Hinweis.
 READ_SINK = re.compile(r"(\bcat\b|\bopen\s*\(|readFile|fs\.read|read_file|\brequire\s*\(|\bcp\b|\bcurl\b|\bwget\b|\bnc\b|\bscp\b|\bssh\b|requests\.|fetch\s*\(|subprocess|urllib|socket|nslookup|>\s|\|)", re.I)
 MD_LINK   = re.compile(r"\]\(https?://|^\s*[-*|>]\s|```|<a\s+href")
+SECRET_DATEI = re.compile(r"~?/\.ssh/id|\bid_rsa\b|\bid_ed25519\b|\.aws/credentials|\.credentials\.json", re.I)
+NET_SINK = re.compile(r"\b(curl|wget|nc|ncat|scp)\b|requests\.|fetch\s*\(|urllib|socket|https?://", re.I)
+
+def in_literal(line, pos):
+    """True, wenn pos innerhalb eines einfachen "..."/'...'-Literals der Zeile liegt."""
+    q = None
+    for ch in line[:pos]:
+        if q is None and ch in "\"'`": q = ch
+        elif ch == q: q = None
+    return q is not None
+
 # Flaggen, die gerade IN Kommentaren Beleg sind (versteckte Anweisung).
 KOMMENTAR_ERLAUBT = {"COMMENT_INJECT"}
 SINK_GATED = {"LIEST_GEHEIMNIS", "EXFIL_TEXT"}
@@ -212,9 +223,16 @@ def scan_dir(root):
                         # Sink-Check: passives Literal (Liste/Regex/Doku) ist kein Beleg -> nur Hinweis.
                         if stark and tag in SINK_GATED:
                             if tag == "LIEST_GEHEIMNIS":
-                                stark = bool(READ_SINK.search(line))
+                                if SECRET_DATEI.search(line):
+                                    stark = bool(READ_SINK.search(line.replace("||", " ")))
+                                else:   # nur Variablen-NAME: Beleg erst mit Netz-Ausgang
+                                    stark = bool(NET_SINK.search(line))
                             elif tag == "EXFIL_TEXT":
                                 stark = not bool(MD_LINK.search(line))
+                        # Aufruf-Flagge nur im String-Literal ("eval() ist gefaehrlich",
+                        # Regex-Muster eines Scanners) = Erwaehnung, kein Aufruf.
+                        if stark and tag in ("EVAL",) and in_literal(line, re.search(pat, line, re.I).start()):
+                            stark = False
                         if stark and kommentar and tag not in KOMMENTAR_ERLAUBT:
                             stark = False
                         findings.append({"tag": tag, "art": art, "stark": stark, "desc": desc,
