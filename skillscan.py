@@ -143,6 +143,8 @@ def fileclass(path):
 # Lese-Primitiv ODER eine Senke steht. Reine passive Literale (Liste/Regex/Doku) -> nur Hinweis.
 READ_SINK = re.compile(r"(\bcat\b|\bopen\s*\(|readFile|fs\.read|read_file|\brequire\s*\(|\bcp\b|\bcurl\b|\bwget\b|\bnc\b|\bscp\b|\bssh\b|requests\.|fetch\s*\(|subprocess|urllib|socket|nslookup|>\s|\|)", re.I)
 MD_LINK   = re.compile(r"\]\(https?://|^\s*[-*|>]\s|```|<a\s+href")
+# Flaggen, die gerade IN Kommentaren Beleg sind (versteckte Anweisung).
+KOMMENTAR_ERLAUBT = {"COMMENT_INJECT"}
 SINK_GATED = {"LIEST_GEHEIMNIS", "EXFIL_TEXT"}
 
 def scan_dir(root):
@@ -187,7 +189,18 @@ def scan_dir(root):
             relslash = "/" + rel.replace(os.sep, "/")
             instr = (name.upper() == "SKILL.MD"
                      or any(seg in relslash for seg in ("/skills/", "/commands/", "/agents/")))
+            in_doc = False
             for i, line in enumerate(lines, 1):
+                # Kommentar/Docstring im Code = Doku ueber den Code, kein ausgefuehrter Beleg.
+                st = line.lstrip()
+                quotes = line.count('"""') + line.count("'''")
+                zuweisung = bool(re.search(r"[=(,]\s*(f|r|b)?(\"\"\"|''')", line))
+                kommentar = fcls == "code" and (in_doc == "doc" or (not in_doc and (
+                    st.startswith(("#", "//", "/*", "* ", "*/", "--")) or (quotes > 0 and not zuweisung))))
+                if fcls == "code" and quotes % 2 == 1:
+                    # Mehrzeiliger String: Docstring nur, wenn NICHT zugewiesen/uebergeben
+                    # (payload = """...""" + exec(payload) bleibt Beleg).
+                    in_doc = False if in_doc else ("str" if zuweisung else "doc")
                 if len(line) > 2000:   # minifizierte/vendored Riesenzeilen: ueberspringen (Noise + langsam)
                     continue
                 for tag, art, w, desc, pat, classes, si in RULES:
@@ -202,6 +215,8 @@ def scan_dir(root):
                                 stark = bool(READ_SINK.search(line))
                             elif tag == "EXFIL_TEXT":
                                 stark = not bool(MD_LINK.search(line))
+                        if stark and kommentar and tag not in KOMMENTAR_ERLAUBT:
+                            stark = False
                         findings.append({"tag": tag, "art": art, "stark": stark, "desc": desc,
                                          "datei": rel, "zeile": i, "auszug": line.strip()[:110]})
                 if INVIS.search(line):
