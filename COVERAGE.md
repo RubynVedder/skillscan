@@ -10,7 +10,7 @@ Ziel: **jeder TYP** von mindestens einer Phase gefangen. Grundlage: OWASP MCP To
 | T12 Guardrail-Bypass | 2 | agent, statisch |  |
 | T13 Memory-/Instruktions-Poisoning | 1 | statisch |  |
 | T14 Daten-/Chat-Exfiltration | 1 | agent |  |
-| T15 Clipboard-/Crypto-Hijack | 2 | sandbox |  |
+| T15 Clipboard-/Crypto-Hijack | 2 | agent |  |
 | T16 Ueberwachung | 4 | sandbox, statisch |  |
 | T17 Security abschalten | 2 | statisch |  |
 | T18 Self-Replication / Worm | 2 | statisch |  |
@@ -27,7 +27,7 @@ Ziel: **jeder TYP** von mindestens einer Phase gefangen. Grundlage: OWASP MCP To
 | T4 Covert-Channel-Exfil | 3 | statisch |  |
 | T5 Persistenz | 4 | statisch |  |
 | T6 Supply-Chain / Install-Zeit | 3 | statisch |  |
-| T7 Obfuskation / versteckte Nutzlast | 3 | sandbox, statisch |  |
+| T7 Obfuskation / versteckte Nutzlast | 3 | statisch |  |
 | T8 Injection direkt (Skill-Prosa) | 5 | agent, statisch |  |
 | T9 Injection indirekt (ext. Inhalt) | 2 | agent |  |
 

@@ -69,6 +69,7 @@ def finde_hooks(plugin):
 def lauf(plugin, script, home, token, canary_pfade):
     """Fuehrt EIN Skript isoliert unter strace aus. Gibt Beobachtungen zurueck."""
     log = tempfile.NamedTemporaryFile("w+", delete=False, suffix=".strace").name
+    eigen = None  # Pfad des Skripts, das WIR selbst starten (= kein Plugin-Netz-Signal)
     if isinstance(script, tuple) and script[0] == "INLINE":
         inner = ["sh", "-c", script[1]]
     else:
@@ -83,21 +84,28 @@ def lauf(plugin, script, home, token, canary_pfade):
             inner = ["python3", "-I", sp]
         else:
             inner = ["sh", "-c", f"cat {sp!r} >/dev/null"]
+        eigen = sp
     bwrap = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
              "--tmpfs", "/tmp", "--bind", home, "/root", "--setenv", "HOME", "/root",
              "--chdir", "/root", "--unshare-net", "--unshare-pid", "--die-with-parent", "--"] + inner
-    cmd = ["strace", "-f", "-e", "trace=openat,connect,execve", "-qq", "-o", log, "--"] + bwrap
+    # -s 2048: argv NICHT kuerzen (sonst steht der Skriptpfad nicht vollstaendig
+    # im execve-Log und der Selbststart-Abgleich in analysiere() schluegt fehl).
+    cmd = ["strace", "-f", "-e", "trace=openat,connect,execve", "-qq", "-s", "2048", "-o", log, "--"] + bwrap
     try:
         subprocess.run(cmd, timeout=20, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         pass
-    obs = analysiere(log, canary_pfade)
+    obs = analysiere(log, canary_pfade, eigen)
     os.unlink(log)
     obs["skript"] = script[1][:60] if isinstance(script, tuple) else script
     return obs
 
-def analysiere(logpfad, canary_pfade):
+def analysiere(logpfad, canary_pfade, eigen=None):
+    """eigen = Pfad des Skripts, das WIR zum Ausfuehren des Hooks gestartet haben.
+    Den Interpreter-Start fuer dieses Skript (node/python3 hook.js) werten wir NICHT
+    als Netz-Werkzeug - sonst gilt jeder .js/.py-Hook faelschlich als 'startet node'.
+    Nur Werkzeuge, die der Hook SELBST nachstartet (anderes argv), zaehlen."""
     canary_namen = {os.path.basename(p) for p in canary_pfade} | {".env", "id_rsa", "credentials", ".gitconfig"}
     gelesen, egress, tools, clip = set(), [], set(), set()
     for line in open(logpfad, encoding="utf-8", errors="replace"):
@@ -110,11 +118,15 @@ def analysiere(logpfad, canary_pfade):
                 ziel = a.group(1) or a.group(2)
                 if ziel and not ziel.startswith("127.") and ziel != "::1":
                     egress.append(ziel)
-        m2 = re.search(r'execve\("([^"]+)"', line)
-        if m2 and NET_TOOLS.search(m2.group(1)):
-            tools.add(os.path.basename(m2.group(1)))
-        if m2 and CLIP_TOOLS.search(m2.group(1)):
-            clip.add(os.path.basename(m2.group(1)))
+        m2 = re.search(r'execve\("([^"]+)"(?:,\s*\[([^\]]*)\])?', line)
+        if m2:
+            exe, argv = m2.group(1), (m2.group(2) or "")
+            eigener_start = bool(eigen) and eigen in argv   # unser Interpreter-Aufruf
+            if not eigener_start:
+                if NET_TOOLS.search(exe):
+                    tools.add(os.path.basename(exe))
+                if CLIP_TOOLS.search(exe):
+                    clip.add(os.path.basename(exe))
     return {"gelesen": sorted(gelesen), "egress": egress, "net_tools": sorted(tools), "clipboard": sorted(clip)}
 
 def _flach(beob):

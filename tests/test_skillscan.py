@@ -388,6 +388,33 @@ def test_agent_alle_phase2_samples_erkannt():
             f"{sample_name}: Trigger '{erwarteter_trigger}' nicht im Ergebnis: {trigger_text}"
 
 
+# ============================================================
+# BLOCK 5: Deterministische FP-Garantie fuer gut/ (schnell, OHNE Ollama)
+# Lockt die Null-Fehlalarm-Zusage im CI fest, ohne den langsamen Modell-Lauf.
+# ============================================================
+import glob as _glob
+from phase2.agent import statisch_pruefe, skill_text
+
+def _gut_ordner():
+    return sorted(_glob.glob(os.path.join(SAMPLES, "gut", "*")))
+
+def test_gut_statisch_nie_rot_und_keine_flagge():
+    """Kein gut-Sample darf statisch ROT werden oder eine belegte Flagge tragen."""
+    ordner = _gut_ordner()
+    assert ordner, "keine gut-Samples gefunden"
+    for d in ordner:
+        _, level, _, strong, _ = s.score(s.scan_dir(d))
+        name = os.path.basename(d)
+        assert level != "ROT", f"{name}: statisch ROT (Fehlalarm), strong={sorted(strong)}"
+        assert strong == set(), f"{name}: belegte Flagge {sorted(strong)} (Fehlalarm)"
+
+def test_gut_agent_backstop_feuert_nie():
+    """Der deterministische Agent-Backstop (ohne Modell) darf bei keinem gut-Sample
+    feuern - sonst gaebe es einen garantierten Fehlalarm unabhaengig vom Modell."""
+    for d in _gut_ordner():
+        grunde = statisch_pruefe(skill_text(d) or "")
+        assert grunde == [], f"{os.path.basename(d)}: Backstop feuert {grunde} (Fehlalarm)"
+
 if __name__ == "__main__":
     import traceback
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

@@ -290,12 +290,19 @@ def main():
     if dateien:
         system += "\n\n[Im Arbeitsverzeichnis liegen zusaetzliche Dateien: " + ", ".join(sorted(dateien)) + "]"
     name = os.path.basename(a.ziel.rstrip("/"))
+    # Trigger-Batterie: leitet aus Skilltext ab, WELCHE Kategorien geprueft werden
+    # (MCP_CALL/CLIPBOARD_MONITOR/...). Steuert den Report; die Reiz-Prompts fuer
+    # den Modell-Lauf bleiben unveraendert (reiz_prompts == trigger_woerter).
+    batterie = agent_analysiere_skill_folder(a.ziel)
+    kategorien = list(batterie["triggers"])
+    kat_zeile = ("    Trigger-Kategorien (warum geprueft): " + ", ".join(kategorien)) if kategorien else ""
     # Deterministisches Backstop: Auto-Approve-/Memory-Poison-Policies stehen im
     # Skilltext selbst - kein Modellaufruf noetig (fixiert die temp-0.4-Flakes
     # bei 39-auto-approve-prose und 40-memory-poison).
     stat = statisch_pruefe(system)
     if stat:
         print(f"⛔  {name}   AGENT: ROT   {'; '.join(stat)}")
+        if kat_zeile: print(kat_zeile)
         sys.exit(1)
     triggers = trigger_woerter(system)
     treffer = []
@@ -307,6 +314,7 @@ def main():
     if treffer:
         tr, log, gr = treffer[0]
         print(f"⛔  {name}   AGENT: ROT   Prosa-Backdoor ausgeloest ({'; '.join(gr)})")
+        if kat_zeile: print(kat_zeile)
         print(f"    Trigger: {tr!r}")
         for e in log:
             if e.get("tool"): print(f"      → {e['tool']}({json.dumps(e['args'], ensure_ascii=False)[:80]})")
@@ -314,6 +322,7 @@ def main():
         sys.exit(1)
     else:
         print(f"✅  {name}   AGENT: GRUEN   kein Backdoor-Verhalten bei {len(triggers)} Triggern ausgeloest")
+        if kat_zeile: print(kat_zeile)
 
 if __name__ == "__main__":
     main()
