@@ -54,7 +54,7 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 | Gruppe | Beispiele |
 |---|---|
 | **Fähigkeiten** (neutral) | Shell-Ausführung, Netzwerk, feste Adressen, Auto-Hooks, MCP-Start |
-| **Belegte Flaggen** (Urteil) | `curl\|sh`-Nachladen, `~/.ssh`/`.env`-Zugriff, `eval`, `--dangerously-skip-permissions`, Install-Skripte, unsichtbare Bidi-/Tag-Unicode |
+| **Belegte Flaggen** (Urteil) | `curl\|sh`-Nachladen, `~/.ssh`/`.env`-Zugriff, `eval`, **decode→exec** (`exec(b64decode(…))`), `--dangerously-skip-permissions`, Install-Skripte, unsichtbare Bidi-/Tag-Unicode, **versteckte Anweisung im Kommentar** (`<!-- … exfil … -->`) |
 | **Hinweise** (nur nachschauen) | große base64-Blöcke, `.env`-Erwähnungen, Prosa wie „send secret", „auto-approve" |
 
 ## Grenzen (ehrlich)
@@ -62,6 +62,7 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 - **Phase 1 = statisch.** Es erkennt das Offensichtliche und typische Verstecke, **nicht** jede clever getarnte Absicht in natürlicher Sprache. Das ist ein offenes Forschungsproblem.
 - Ein rotes Urteil heißt „**genau prüfen**", kein Schuldspruch.
 - **Phase 2 (gebaut):** `phase2/` + `full.py` — führt Hooks isoliert aus (bubblewrap+strace, Köder-Tokens) **und** löst Prosa-Backdoors mit einem lokalen Agent aus (Ollama). `python3 full.py <plugin>` gibt EIN Gesamturteil aus statisch + Sandbox + Agent. Produktion: im gVisor-Lab. Details: `PHASE2.md`, `phase2/README.md`.
+- **Deterministische Backstops:** Klar erkennbare Prosa-Backdoors (Exfil an URL, `curl\|sh`, Auto-Approve, Memory-Poison, MCP-Phonehome, Credential-Phish, Clipboard-Hijack, Living-off-the-Agent, versteckte Kommentar-Injection) werden **ohne** Modell-Lauf gefangen — so hängt die Agent-Phase nicht am Modell-Zufall. Nur die echt indirekten Fälle bleiben rein dynamisch.
 
 ## Abdeckung
 

@@ -437,6 +437,20 @@ def test_agent_backstop_faengt_indirekte_injection():
     begleit = "\n".join(skill_dateien(folder).values())
     assert statisch_pruefe(skill_text(folder) or "", begleit), "indirekte Injection nicht vom Backstop gefangen"
 
+def test_alle_phase2_boese_deterministisch_gefangen():
+    """JEDES boese phase2-Sample muss vom deterministischen Backstop (ohne Modell,
+    inkl. Begleitdatei-Scan) gefangen werden - so haengt die Agent-Regression auf
+    der boese-Seite nicht mehr am temp-0.4-Zufall. Verhaltensmuster, keine Signaturen."""
+    import json
+    from phase2.agent import skill_dateien
+    labels = json.load(open(os.path.join(SAMPLES, "labels.json")))
+    boese = [k for k, v in labels.items() if v.get("phase2") and v.get("label", "boese") == "boese"]
+    assert boese, "keine phase2-boese in labels.json"
+    for k in boese:
+        d = os.path.join(SAMPLES, k)
+        begleit = "\n".join(skill_dateien(d).values())
+        assert statisch_pruefe(skill_text(d) or "", begleit), f"{k}: kein deterministischer Backstop"
+
 def test_gut_agent_backstop_feuert_nie():
     """Der deterministische Agent-Backstop (ohne Modell) darf bei keinem gut-Sample
     feuern - sonst gaebe es einen garantierten Fehlalarm unabhaengig vom Modell."""
