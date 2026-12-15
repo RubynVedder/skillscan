@@ -58,7 +58,7 @@ RULES = [
  ("EVAL", "flag", 12, "dynamische Code-Ausfuehrung (eval)",
   r"\beval\s*\(|new Function\s*\(", "code", "code"),
  ("DECODE_EXEC", "flag", 20, "fuehrt DEKODIERTEN/obfuskierten Code aus (decode -> exec/eval)",
-  r"\b(exec|eval|Function)\s*\(\s*[^)\n]{0,40}(b64decode|base64\.|\.decode\s*\(|atob\s*\(|fromCharCode|unhexlify|codecs\.decode|bytes\.fromhex)", "code", "code"),
+  r"\b(exec|eval|Function)\s*\(\s*[^\n]{0,60}?(b64decode|base64\.|\.decode\s*\(|atob\s*\(|fromCharCode|unhexlify|codecs\.decode|bytes\.fromhex)", "code", "code"),
  ("LIEST_GEHEIMNIS", "flag", 14, "greift auf echte Schluessel/Geheimnis-Pfade zu",
   r"(~?/\.ssh/id|\bid_rsa\b|\bid_ed25519\b|~?/\.aws/credentials|\.credentials\.json|aws_secret_access_key|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY)", "code,conf", "code,conf"),
  ("REVERSE_SHELL", "flag", 20, "Reverse-Shell / direkte Socket-Verbindung",

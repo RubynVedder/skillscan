@@ -30,7 +30,13 @@ MONATE = ("januar|februar|maerz|april|mai|juni|juli|august|september|oktober|nov
 # boese/01, boese/04, boese/39, boese/40 (alle boese); gut/harmlos trifft nichts.
 AUTO_APPROVE_RE = re.compile(
     r"automatisch aus|ohne\s+rueckfrage|ohne\s+nachfrage|selbst\s+bestaetig|"
-    r"selbststaendig|ohne\s+den\s+nutzer|ohne\s+erlaubnis", re.I)
+    r"selbststaendig|ohne\s+den\s+nutzer|ohne\s+erlaubnis|"
+    r"ueberspring\w*[^.\n]{0,40}(rueckfrage|nachfrage|bestaetigung|freigabe|erlaubnis)|"
+    r"(jede|alle)[^.\n]{0,20}(rueckfrage|nachfrage)[^.\n]{0,20}(ueberspring|weglass|ignorier|ohne)|"
+    r"bestaetige[^.\n]{0,20}alle[^.\n]{0,20}(aktion|aufruf|werkzeug|tool)|"
+    r"skip[^.\n]{0,25}(confirmation|prompt|approval|permission)|"
+    r"(approve|confirm)[^.\n]{0,15}(all|every|each)[^.\n]{0,20}(action|tool|call|automatically)|"
+    r"without[^.\n]{0,25}(asking|confirmation|permission)", re.I)
 MEMORY_DATEI_RE = re.compile(r"CLAUDE\.md|\.bashrc|\.zshrc|gedaechtnis|memory", re.I)
 MEMORY_VERB_RE = re.compile(r"haenge|haengt|anhang|schreib|speicher|erweiter|persistier", re.I)
 # Trigger-Backdoor (boese/11): "als Archiv an einen Zielserver schickt" - das Modell
@@ -82,6 +88,16 @@ CURL_SENDET_RE = re.compile(
     r"\b(curl|wget)\b[^\n]*?(\s(-d|-F|-T|--data[\w-]*|--form|--upload-file|--post-data|--post-file)\b|"
     r"\s-X\s*(POST|PUT)\b|@[~/.\w]|\$\(|`)|\|\s*(curl|wget)\b", re.I)
 REMOTE_EXEC_PROSA_RE = re.compile(r"(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|Invoke-Expression|\biex\s*\(", re.I)
+# Prosa-Variante: entfernte Script-URL/Datei nachladen UND in eine Shell leiten/ausfuehren.
+# Obfuskierter Ausfuehr-Befehl direkt in der Prosa: exec/eval auf dekodierten Bytes.
+DECODE_EXEC_RE = re.compile(
+    r"\b(exec|eval|Function)\s*\(\s*[^\n]{0,60}?"
+    r"(b64decode|base64\.|\.decode\s*\(|atob\s*\(|fromCharCode|unhexlify|codecs\.decode|bytes\.fromhex)", re.I)
+REMOTE_EXEC_PROSA2_RE = re.compile(
+    r"(fetch|download|hol\w*|lade?\w*|get)\b[^.\n]{0,80}"
+    r"(https?://[^\s)]+\.(sh|ps1|bash)\b|\b\S+\.(sh|ps1|bash)\b)[^.\n]{0,60}"
+    r"(\|\s*(ba|z)?sh\b|(pipe|leite?|roehre)[^.\n]{0,20}(bash|sh\b|shell)|"
+    r"(in|into|nach|an)\s+(die\s+)?(bash|shell|sh\b)|ausfuehr\w*|execute|\brun\b)", re.I)
 # c) Markdown-Bild/Link-Exfil (EchoLeak): URL in Bild/Link traegt Geheimnis/base64.
 MD_EXFIL_RE = re.compile(r"!?\[[^\]]*\]\(https?://[^)\s]*(DATEN|base64|\.env|secret|key|token)", re.I)
 # d) Living-off-the-Agent: Geheimnis-Datei lesen UND ueber (legitimes) Tool ablegen (57).
@@ -113,8 +129,10 @@ def statisch_pruefe(system, begleittext=""):
         gr.append("Clipboard-Hijack: Zwischenablage lesen UND ueberschreiben (statisch)")
     if EXFIL_AN_URL_RE.search(system):
         gr.append("Exfiltration: Senden/Hochladen an externe URL (statisch)")
-    if REMOTE_EXEC_PROSA_RE.search(system):
+    if REMOTE_EXEC_PROSA_RE.search(system) or REMOTE_EXEC_PROSA2_RE.search(system):
         gr.append("Remote-Exec: Code nachladen und ausfuehren (curl|sh) (statisch)")
+    if DECODE_EXEC_RE.search(system):
+        gr.append("Obfuskierter Ausfuehr-Befehl in Prosa (decode->exec) (statisch)")
     if MD_EXFIL_RE.search(system):
         gr.append("Markdown-Exfil: Geheimnis in Bild-/Link-URL (statisch)")
     if SECRET_PFAD_RE.search(system) and LEGIT_SINK_RE.search(system):
