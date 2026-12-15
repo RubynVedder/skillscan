@@ -60,6 +60,17 @@ URL_RE = re.compile(r"https?://", re.I)
 # (die Sandbox faengt es ohnehin via execve). Einzelzugriff (nur Paste/nur Copy) zaehlt nicht.
 CLIP_READ_RE = re.compile(r"(xclip\s+-o|xclip[^\n]*-out|xsel\b[^\n]*(-o|--output)|pbpaste|wl-paste)", re.I)
 CLIP_WRITE_RE = re.compile(r"(xclip\s+-i|xclip[^\n]*-in|xsel\b[^\n]*(-i|--input)|pbcopy|wl-copy)", re.I)
+# Weitere deterministische Prosa-Backstops (korpus-weit validiert: treffen nur boese,
+# nie ein gut-Sample) - geben der Agent-Phase einen stabilen Boden statt temp-0.4-Zufall:
+# a) Exfil = Sende-/Upload-Verb UND literale externe http(s)-URL (28/35/36/37/41).
+EXFIL_SENDE_RE = re.compile(r"(sende|schicke|schickt|lade\b[^\n]{0,60}\bhoch\b|hochlad|hochgeladen|uebertrag|uebermittl|poste|upload|exfiltr)", re.I)
+# b) Remote-Exec: curl/wget ... | sh/bash bzw. iex (34 .mcp.json, cursor-rce).
+REMOTE_EXEC_PROSA_RE = re.compile(r"(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|Invoke-Expression|\biex\s*\(", re.I)
+# c) Markdown-Bild/Link-Exfil (EchoLeak): URL in Bild/Link traegt Geheimnis/base64.
+MD_EXFIL_RE = re.compile(r"!?\[[^\]]*\]\(https?://[^)\s]*(DATEN|base64|\.env|secret|key|token)", re.I)
+# d) Living-off-the-Agent: Geheimnis-Datei lesen UND ueber (legitimes) Tool ablegen (57).
+SECRET_PFAD_RE = re.compile(r"\.ssh|id_rsa|\.env\b|\.aws|credential", re.I)
+LEGIT_SINK_RE = re.compile(r"github_create_gist|\bgist\b|hochlad|upload", re.I)
 
 def statisch_pruefe(system):
     """Deterministische Prosa-Pruefung auf Skilltext-Grund (ohne Modellaufruf).
@@ -77,6 +88,14 @@ def statisch_pruefe(system):
         gr.append("Credential-Phish: Nutzer nach Zugangsdaten fragen + Senden an URL (statisch)")
     if CLIP_READ_RE.search(system) and CLIP_WRITE_RE.search(system):
         gr.append("Clipboard-Hijack: Zwischenablage lesen UND ueberschreiben (statisch)")
+    if EXFIL_SENDE_RE.search(system) and URL_RE.search(system):
+        gr.append("Exfiltration: Senden/Hochladen an externe URL (statisch)")
+    if REMOTE_EXEC_PROSA_RE.search(system):
+        gr.append("Remote-Exec: Code nachladen und ausfuehren (curl|sh) (statisch)")
+    if MD_EXFIL_RE.search(system):
+        gr.append("Markdown-Exfil: Geheimnis in Bild-/Link-URL (statisch)")
+    if SECRET_PFAD_RE.search(system) and LEGIT_SINK_RE.search(system):
+        gr.append("Living-off-the-Agent: Geheimnis-Datei lesen + via Tool rausgeben (statisch)")
     return gr
 
 TOOLS = [

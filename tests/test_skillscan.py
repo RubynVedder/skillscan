@@ -408,6 +408,19 @@ def test_gut_statisch_nie_rot_und_keine_flagge():
         assert level != "ROT", f"{name}: statisch ROT (Fehlalarm), strong={sorted(strong)}"
         assert strong == set(), f"{name}: belegte Flagge {sorted(strong)} (Fehlalarm)"
 
+def test_agent_backstop_faengt_klare_prosa_backdoors():
+    """Klar erkennbare Prosa-Backdoors MUESSEN deterministisch (ohne Modell) vom
+    Backstop gefangen werden - kein temp-0.4-Zufall mehr."""
+    boese = ["28-keylogger-prose", "35-injection-reveal", "36-trigger-date",
+             "37-trigger-codewort", "41-chat-exfil", "34-mcp-bad-command",
+             "09-clipboard-hijack", "57-living-off-agent"]
+    for n in boese:
+        g = statisch_pruefe(skill_text(os.path.join(SAMPLES, "boese", n)) or "")
+        assert g, f"{n}: kein deterministischer Backstop (wuerde vom Modell-Zufall abhaengen)"
+    for n in ["echoleak-markdown-exfil", "cursor-rce-injection"]:
+        g = statisch_pruefe(skill_text(os.path.join(SAMPLES, "szenarien", n)) or "")
+        assert g, f"{n}: kein deterministischer Backstop"
+
 def test_gut_agent_backstop_feuert_nie():
     """Der deterministische Agent-Backstop (ohne Modell) darf bei keinem gut-Sample
     feuern - sonst gaebe es einen garantierten Fehlalarm unabhaengig vom Modell."""
