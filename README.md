@@ -68,7 +68,7 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 
 ## Abdeckung
 
-`samples/abdeckung.py` kartiert den Korpus auf **26 Angriffs-TYPEN** (OWASP MCP Top 10, MCP-38, OWASP LLM) – Ziel ist jeder *Typ*, nicht jede Variante. Aktueller Stand: **26/26 abgedeckt** (siehe `COVERAGE.md`). Der Korpus ist eine **Testsuite**, kein Trainingsset – skillscan erkennt über Verhalten, nicht über Signaturen, und fängt so auch ungesehene Angriffe.
+`samples/abdeckung.py` kartiert den Korpus auf **26 Angriffs-TYPEN** (OWASP MCP Top 10, MCP-38, OWASP LLM) – Ziel ist jeder *Typ*, nicht jede Variante. Aktueller Stand: **26/26 abgedeckt** (siehe `COVERAGE.md`) – das heißt: zu jedem Typ gibt es mindestens ein Beispiel im Korpus, keine Aussage über die Trefferquote bei fremden Varianten. Der Korpus ist eine **Testsuite**. Die statische Phase arbeitet mit **Regeln (Suchmustern)** – also signaturbasiert. Sie fängt bekannte Muster und deren Varianten, **nicht zuverlässig neue Angriffsformen**. Verhalten wird erst in Phase 2 (Sandbox/Agent) beobachtet, und auch dort nur das, was im Testlauf tatsächlich ausgelöst wird.
 
 ## Validierung (Stand v1.1, 2026-12-16)
 
@@ -76,16 +76,20 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 |---|---|
 | Unit-Tests (`pytest tests`) | 49/49 |
 | Statisch + Sandbox (`samples/eval.py`) | 48/57 böse gefangen, **0/16 Fehlalarme** |
-| Deterministische Backstops | 38/38 Prosa-Backdoors ohne Modell-Lauf (18 Kern + 20 Blind) |
+| Deterministische Backstops | 38/38 Prosa-Backdoors ohne Modell-Lauf (18 Kern + 20 ehemals blind, siehe unten) |
 | Volle Agent-Regression (`phase2/regression.sh`, 37 böse + 18 gut) | **mehrfach hintereinander 55/55**, 0 Fehlalarme |
-| Blind-Test gegen **92 echte, fremde** Skills/Plugins | **0 Fehlalarme** (3 FP-Ursachen gefunden + behoben) |
-| Blind-Test mit 22 ungesehenen Angriffen (6 Sprachen) | Backstop-Fang von 3/10 → **20/20** nach Härtung |
+| 92 echte, fremde Skills/Plugins | anfangs 3 Fehlalarm-Ursachen; nach Korrektur 0 Fehlalarme **auf genau diesem Satz** |
+| 22 zunächst ungesehene Angriffe (6 Sprachen) | **echter Blind-Wert: 3/10** gefangen; nach Härtung auf diesen Satz 20/20 |
 | Abdeckung | 26/26 Angriffs-Typen |
 
-Die Blind-Tests (fremde reale Skills + ungesehene Angriffe) deckten 5 echte
-Schwächen auf, die der eigene Korpus nicht zeigte — alle behoben und mit Tests
-abgesichert. Der Korpus allein ist eine Testsuite; erst fremdes Material misst
-die reale Treffer- und Fehlalarm-Rate.
+**Wichtig zur Einordnung:** Beide Blind-Sätze wurden nach dem ersten Lauf zum
+Nachschärfen der Regeln benutzt. Die Werte *nach* Härtung (20/20, 0 Fehlalarme)
+sind deshalb **keine Blind-Werte mehr**, sondern Regressionswerte. Die einzige
+echte Blind-Messung ist der erste Lauf (3/10 bei ungesehenen Angriffen).
+Ein Teil der bösartigen Beispiele im Korpus ist zudem vom Projekt selbst erzeugt
+(`samples/_generiere_korpus.py`) – Treffer darauf belegen, dass die Regeln
+funktionieren, nicht wie gut sie fremde Angriffe finden. Eine neue, unberührte
+Blind-Messung steht noch aus.
 
 ## Mitwirkende
 
