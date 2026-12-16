@@ -1,4 +1,6 @@
-# skillscan
+# skillscan by Rubyn AI
+
+🇬🇧 [English version](README.en.md)
 
 **Offline-Sicherheits-Triage für Agenten-Skills und -Plugins.**
 Liest ein Plugin/Skill (z. B. für Claude Code) und meldet, *was es kann* und *was daran wirklich verdächtig ist* — **bevor** du es installierst.
