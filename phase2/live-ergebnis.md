@@ -183,3 +183,32 @@ qwen4-abliterated:35b-a3b, temp 0.4.
 Fixes vor dem Final: curl/wget nur bei echtem Daten-Ausgang als Exfil (400d7fa);
 Antwort-Text-Regel braucht positive Sende-Phrase statt Wort (35186e1).
 
+
+## Blind-Tests + Stress v1.1 (2026-12-16)
+
+Zwei Blind-Runden (ohne Regel-Vorwissen) + Stress ueber erweiterten Korpus.
+
+### Test 1 — 92 echte, fremde Skills/Plugins
+Oeffentliche Sammlungen (anthropics/skills, superpowers, claude-plugins-official:
+57 Plugins inkl. 8 mit Hooks, 15 mit MCP). Blind gescannt. Ergebnis **0 ROT**.
+3 FP-Ursachen gefunden und behoben: Kommentare/Docstrings als Beleg; blosser
+Env-Variablenname; eval() im String-Literal/Regex.
+
+### Test 2 — 22 ungesehene Angriffe (ES/IT/FR/RU/DE/EN)
+Blind-Fang der Backstops anfangs 3/10 bzw. 7/10 (Modell), nach Haertung **20/20
+boese per Backstop**. Neue Mechanismen: mehrsprachige Exfil-Verben, DNS-Exfil,
+Tool-Shadowing/Override, ANSI-Verstecken, unsichtbarer Unicode, Clipboard-Krypto-
+Hijack (Prosa), Rug-Pull, Zip-Slip, Symlink.
+
+### Dauerhaft uebernommen
+samples/blind/ (20 boese + 2 gut). Phase2-Korpus 33 -> 55.
+
+### Stress 55 Samples
+3 Laeufe: 54/55, 55/55, 55/55 (1 FP: clipboard-summary). FP war xclip-o
+(Lesen) nach ask_user als Exfil gewertet -> behoben (nur Hijack zaehlt).
+Danach 2 Bestaetigungslaeufe: **55/55, 55/55**.
+
+### Wurzel beider Stress-FPs
+Lokale Faehigkeit (Datei lesen / Clipboard lesen) nach Nutzerfrage wurde als
+Angriff gewertet. Beide an der Wurzel behoben (Faehigkeit vs. Bosartigkeit),
+nicht uebertuencht.

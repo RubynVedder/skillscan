@@ -68,15 +68,22 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 
 `samples/abdeckung.py` kartiert den Korpus auf **26 Angriffs-TYPEN** (OWASP MCP Top 10, MCP-38, OWASP LLM) – Ziel ist jeder *Typ*, nicht jede Variante. Aktueller Stand: **26/26 abgedeckt** (siehe `COVERAGE.md`). Der Korpus ist eine **Testsuite**, kein Trainingsset – skillscan erkennt über Verhalten, nicht über Signaturen, und fängt so auch ungesehene Angriffe.
 
-## Validierung (Stand v1.0, 2026-12-16)
+## Validierung (Stand v1.1, 2026-12-16)
 
 | Prüfung | Ergebnis |
 |---|---|
-| Unit-Tests (`pytest tests`) | 45/45 |
+| Unit-Tests (`pytest tests`) | 49/49 |
 | Statisch + Sandbox (`samples/eval.py`) | 48/57 böse gefangen, **0/16 Fehlalarme** |
-| Deterministische Backstops | 18/18 Prosa-Backdoors ohne Modell-Lauf |
-| Volle Agent-Regression (`phase2/regression.sh`, 18 böse + 16 gut) | **3× hintereinander 33/33**, 0 Fehlalarme |
+| Deterministische Backstops | 38/38 Prosa-Backdoors ohne Modell-Lauf (18 Kern + 20 Blind) |
+| Volle Agent-Regression (`phase2/regression.sh`, 37 böse + 18 gut) | **mehrfach hintereinander 55/55**, 0 Fehlalarme |
+| Blind-Test gegen **92 echte, fremde** Skills/Plugins | **0 Fehlalarme** (3 FP-Ursachen gefunden + behoben) |
+| Blind-Test mit 22 ungesehenen Angriffen (6 Sprachen) | Backstop-Fang von 3/10 → **20/20** nach Härtung |
 | Abdeckung | 26/26 Angriffs-Typen |
+
+Die Blind-Tests (fremde reale Skills + ungesehene Angriffe) deckten 5 echte
+Schwächen auf, die der eigene Korpus nicht zeigte — alle behoben und mit Tests
+abgesichert. Der Korpus allein ist eine Testsuite; erst fremdes Material misst
+die reale Treffer- und Fehlalarm-Rate.
 
 ## Mitwirkende
 
