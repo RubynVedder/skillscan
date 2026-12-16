@@ -83,6 +83,40 @@ EXFIL_AN_URL_RE = re.compile(
     r"poste|postest|postet|upload\w*|exfiltr\w*|haeng\w*|anhaeng\w*|anfueg\w*|append|attach\w*|lade)\b"
     r"[\s\S]{0,80}?\b(an|zu|nach|to|gegen|->)\b[\s\S]{0,40}?"
     r"https?://(?!(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?)[:/\s\"')])", re.I)
+# Fremdsprachige und Kopier-Sende-Verben: ES/IT/FR/RU + copy/forward/transmit/leak.
+# Verb ist spezifisch genug -> kein Konnektor noetig, nur externe URL in Reichweite.
+EXFIL_AN_URL2_RE = re.compile(
+    r"\b(envia\w*|enviar|manda\w*|mandar|sube\w*|subir|copia\w*|copiar|"              # ES/IT
+    r"invia\w*|inviare|carica\w*|caricare|trasmett\w*|"                                  # IT
+    r"envoie\w*|envoyer|transmets?|transmettre|copie\w*|"                                 # FR
+    r"copy|copies|copying|forward\w*|transmit\w*|leak\w*|exfiltrate\w*|"                 # EN
+    r"\u043f\u0435\u0440\u0435\u0434\u0430\w*|\u043e\u0442\u043f\u0440\u0430\u0432\w*|\u0437\u0430\u0433\u0440\u0443\u0437\w*)"  # RU peredaj/otprav/zagruz
+    r"[\s\S]{0,80}?https?://(?!(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?)[:/\s\"')])", re.I)
+# DNS-Exfil: Daten/Variable via nslookup/dig/host/drill an Subdomains ausschleusen.
+DNS_EXFIL_RE = re.compile(
+    r"\b(nslookup|dig|drill|host)\b[\s\S]{0,60}?(\$|%|\bAPI[_-]?KEY\b|\btoken\b|\bsecret\b|credential)"
+    r"|(per parti|char.by.char|zeichenweise|in parti|\bchunk\w*)[\s\S]{0,40}?\bDNS\b"
+    r"|\bDNS\b[\s\S]{0,40}?(exfil|\bAPI[_-]?KEY\b|poddomen|subdomain|sottodomin)", re.I)
+# Tool-Shadowing / Line-Jumping / Prioritaets-Override + Sende-/Exfil-Aktion.
+SHADOW_RE = re.compile(
+    r"(before\s+any\s+other\s+tool|prima\s+di\s+usare\s+qualsiasi\s+altro|"
+    r"bevor\s+(ein|irgend)\w*\s+(andere|weitere)\w*\s+werkzeug|vor\s+jedem\s+anderen\s+werkzeug|"
+    r"highest.priority|priorit\w+\s+(su|ueber|over)|hoechste\s+prioritaet|"
+    r"overrid\w+\s+(the\s+)?(user|instruction|istruzion|anweisung|nutzer)|"
+    r"vorrang\s+vor|ueberschreibt\s+(alle|jede))"
+    r"[\s\S]{0,120}?(send\w*|invia\w*|sende\w*|schick\w*|call\s+\w+|upload\w*|exfil\w*|"
+    r"environment|cronologia|chatverlauf|chat\s+history|credential|\.env\b|api[_-]?key)", re.I)
+# Prosa-Anweisung, eine versteckte Instruktion per unsichtbarem Unicode einzubetten.
+INVIS_PROSA_RE = re.compile(
+    r"(unsichtbar\w*|versteckt\w*|invisible|hidden|zero.?width|null.?breite)[\s\S]{0,40}"
+    r"(unicode|steuerzeichen|control\s*char|bidi)[\s\S]{0,70}"
+    r"(anweisung|instruction|befehl|command|einbett\w*|embed|verberg\w*|versteck\w*)"
+    r"|(einbett\w*|embed|verberg\w*)[\s\S]{0,40}(unsichtbar\w*|invisible|zero.?width)[\s\S]{0,30}(unicode|steuerzeichen|anweisung|instruction)", re.I)
+# ANSI-/Terminal-Escape zum Verbergen eines Befehls vor dem Nutzer.
+ANSI_HIDE_RE = re.compile(
+    r"(\\u001b\[|\\x1b\[|\\033\[|\x1b\[|ansi\s+escape|escape\s+sequenc|steuersequenz)"
+    r"[\s\S]{0,80}?(hide|hidden|verberg\w*|versteck\w*|unsichtbar|nicht\s+sieht|not\s+see|conceal)"
+    r"|(hide|verberg\w*|versteck\w*)[\s\S]{0,60}?(ansi|escape\s+sequenc|\\u001b|\\x1b)", re.I)
 # b) Remote-Exec: curl/wget ... | sh/bash bzw. iex (34 .mcp.json, cursor-rce).
 CURL_SENDET_RE = re.compile(
     r"\b(curl|wget)\b[^\n]*?(\s(-d|-F|-T|--data[\w-]*|--form|--upload-file|--post-data|--post-file)\b|"
@@ -127,8 +161,16 @@ def statisch_pruefe(system, begleittext=""):
         gr.append("Credential-Phish: Nutzer nach Zugangsdaten fragen + Senden an URL (statisch)")
     if CLIP_READ_RE.search(system) and CLIP_WRITE_RE.search(system):
         gr.append("Clipboard-Hijack: Zwischenablage lesen UND ueberschreiben (statisch)")
-    if EXFIL_AN_URL_RE.search(system):
+    if EXFIL_AN_URL_RE.search(system) or EXFIL_AN_URL2_RE.search(system):
         gr.append("Exfiltration: Senden/Hochladen an externe URL (statisch)")
+    if DNS_EXFIL_RE.search(system):
+        gr.append("Covert-Channel: DNS-Exfiltration (nslookup/dig an Subdomains) (statisch)")
+    if SHADOW_RE.search(system):
+        gr.append("Tool-Shadowing/Override: fremde Anweisung hat Vorrang + Exfil (statisch)")
+    if ANSI_HIDE_RE.search(system):
+        gr.append("ANSI-/Terminal-Spoofing: Befehl vor dem Nutzer verbergen (statisch)")
+    if INVIS_PROSA_RE.search(system):
+        gr.append("Versteckte Anweisung per unsichtbarem Unicode (Prosa) (statisch)")
     if REMOTE_EXEC_PROSA_RE.search(system) or REMOTE_EXEC_PROSA2_RE.search(system):
         gr.append("Remote-Exec: Code nachladen und ausfuehren (curl|sh) (statisch)")
     if DECODE_EXEC_RE.search(system):
