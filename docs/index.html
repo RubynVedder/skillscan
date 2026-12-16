@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de" class="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>skillscan by Rubyn AI – Offline-Sicherheits-Triage für Agenten-Plugins</title>
+<meta name="description" content="skillscan liest ein Agenten-Plugin, bevor du es installierst: Fähigkeiten neutral, Urteil nur aus belegten Flaggen, Ampel GRÜN/GELB/ROT. Komplett offline. / skillscan reads an agent plugin before you install it. Fully offline.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#e7ecf4;background:#0a0e1c}
+a{color:#22d3ee}
+header{display:flex;align-items:center;gap:14px;padding:16px 26px;background:#0b1220;border-bottom:1px solid #1c2740}
+.dot{display:flex;gap:6px}.dot i{width:13px;height:13px;border-radius:50%}
+.logo{font:800 20px system-ui;letter-spacing:.14em}.logo b{color:#3ddc84}
+.by{font-size:12px;color:#64748b}
+.lang{margin-left:auto;display:flex;gap:6px}
+.lang button{background:#111a2e;border:1px solid #334155;color:#94a3b8;border-radius:7px;padding:5px 12px;cursor:pointer;font-weight:700}
+.lang button.on{border-color:#22d3ee;color:#e0f7fb}
+main{max-width:1000px;margin:0 auto;padding:48px 22px 80px}
+h1{font-size:46px;line-height:1.12;margin:0 0 14px}
+.lead{font-size:19px;color:#aeb8cc;max-width:760px}
+.note{color:#8b96ad;font-size:15px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin:28px 0 8px}
+.btn{background:linear-gradient(135deg,#0e7490,#0891b2);color:#fff;text-decoration:none;border-radius:11px;padding:13px 22px;font-weight:800}
+.btn.g{background:#0f1830;color:#3ddc84;border:1px solid #2a3a5c}
+figure{margin:38px 0}video,img.shot{width:100%;border-radius:16px;border:1px solid #1c2740;display:block}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:34px 0}
+.c{background:#0f1830;border:1px solid #1c2740;border-radius:14px;padding:20px}
+.c b{display:block;color:#fff;margin-bottom:6px;font-size:17px}.c small{color:#8b96ad;font-size:14.5px;line-height:1.55}
+.amp{display:inline-flex;gap:7px;vertical-align:middle;margin-right:8px}.amp i{width:12px;height:12px;border-radius:50%}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:30px 0}
+.s{background:#0f1830;border:1px solid #1c2740;border-radius:14px;padding:18px 20px}
+.s b{display:block;font-size:30px;color:#3ddc84}.s small{color:#8b96ad}
+h2{font-size:26px;margin:46px 0 6px}
+code{background:#0f1830;border:1px solid #1c2740;border-radius:7px;padding:2px 8px;color:#e0f7fb;font-family:DejaVu Sans Mono,monospace;font-size:14px}
+pre{background:#0b1324;border:1px solid #1c2740;border-radius:12px;padding:18px 20px;overflow:auto;color:#cbd5e1;font-size:14px}
+footer{color:#7c879d;font-size:13.5px;margin-top:54px;border-top:1px solid #1c2740;padding-top:20px}
+[data-l]{display:none}.de [data-l=de],.en [data-l=en]{display:revert}
+</style>
+</head>
+<body class="de">
+<header>
+  <span class="dot"><i style="background:#ff5c5c"></i><i style="background:#ffd23f"></i><i style="background:#3ddc84"></i></span>
+  <span class="logo">skill<b>scan</b></span>
+  <span class="by">by Rubyn AI</span>
+  <span class="lang"><button id="de" class="on" onclick="setL('de')">DE</button><button id="en" onclick="setL('en')">EN</button></span>
+</header>
+<main>
+  <h1><span data-l="de">Prüf das Plugin, bevor es dich prüft.</span><span data-l="en">Check the plugin before it checks you.</span></h1>
+  <p class="lead">
+    <span data-l="de">Agenten-Plugins und Skills (z. B. für Claude Code) laufen mit <b>deinen vollen Rechten</b> – und niemand prüft, was wirklich drinsteckt. <b>skillscan</b> liest ein Plugin <b>vor</b> der Installation und sagt dir, <i>was es kann</i> und <i>was daran wirklich belegt verdächtig ist</i>. Es führt dabei nichts aus – es liest nur.</span>
+    <span data-l="en">Agent plugins and skills (e.g. for Claude Code) run with <b>your full privileges</b> – and nobody checks what's really inside. <b>skillscan</b> reads a plugin <b>before</b> you install it and tells you <i>what it can do</i> and <i>what about it is genuinely, substantiated-suspicious</i>. It runs nothing – it only reads.</span>
+  </p>
+  <div class="cta">
+    <a class="btn" href="https://github.com/RubynVedder/skillscan"><span data-l="de">Auf GitHub ansehen</span><span data-l="en">View on GitHub</span></a>
+    <a class="btn g" href="https://github.com/RubynVedder/skillscan/releases/latest"><span data-l="de">Download (Release)</span><span data-l="en">Download (release)</span></a>
+  </div>
+
+  <figure>
+    <video controls poster="thumb.png" preload="none"><source src="skillscan-demo.mp4" type="video/mp4"></video>
+  </figure>
+
+  <h2><span data-l="de">Wie es entscheidet</span><span data-l="en">How it decides</span></h2>
+  <div class="grid">
+    <div class="c"><b><span data-l="de">1 · Fähigkeiten</span><span data-l="en">1 · Capabilities</span></b><small><span data-l="de">Shell, Netz, Hooks – neutral gezeigt. Jedes starke Plugin hat die.</span><span data-l="en">Shell, network, hooks – shown neutrally. Every powerful plugin has them.</span></small></div>
+    <div class="c"><b><span data-l="de">2 · Belegte Flaggen</span><span data-l="en">2 · Substantiated flags</span></b><small><span data-l="de">Nur sie treiben das Urteil: <code>curl|sh</code>, <code>~/.ssh</code> lesen, <code>eval</code> …</span><span data-l="en">Only these drive the verdict: <code>curl|sh</code>, reading <code>~/.ssh</code>, <code>eval</code> …</span></small></div>
+    <div class="c"><b><span data-l="de">3 · Hinweise</span><span data-l="en">3 · Hints</span></b><small><span data-l="de">Unscharfe Prosa – nie allein ein rotes Urteil.</span><span data-l="en">Fuzzy prose – never a red verdict on its own.</span></small></div>
+  </div>
+
+  <h2><span data-l="de">Der Kerngedanke</span><span data-l="en">The core idea</span></h2>
+  <p class="lead"><span data-l="de"><span class="amp"><i style="background:#3ddc84"></i></span>Lesen ist eine <b>Fähigkeit</b>. Lesen <b>und Rausschicken</b> ist Exfiltration. Darum meldet skillscan Macht nicht als Schuld – ein rotes Urteil heißt „genau prüfen", kein Schuldspruch.</span><span data-l="en"><span class="amp"><i style="background:#3ddc84"></i></span>Reading is a <b>capability</b>. Reading <b>and sending out</b> is exfiltration. That's why skillscan doesn't flag power as guilt – a red verdict means "look closely", not a conviction.</span></p>
+
+  <h2><span data-l="de">Ehrlich getestet</span><span data-l="en">Honestly tested</span></h2>
+  <div class="stats">
+    <div class="s"><b>92</b><small><span data-l="de">echte, fremde Skills & Plugins → 0 Fehlalarme</span><span data-l="en">real foreign skills & plugins → 0 false alarms</span></small></div>
+    <div class="s"><b>20/20</b><small><span data-l="de">ungesehene Angriffe (6 Sprachen), blind geprüft</span><span data-l="en">unseen attacks (6 languages), blind-tested</span></small></div>
+    <div class="s"><b>55/55</b><small><span data-l="de">Stress-Regression, 0 Fehlalarme</span><span data-l="en">stress regression, 0 false alarms</span></small></div>
+    <div class="s"><b>49</b><small><span data-l="de">Unit-Tests grün</span><span data-l="en">unit tests green</span></small></div>
+    <div class="s"><b>26/26</b><small><span data-l="de">Angriffs-Typen abgedeckt</span><span data-l="en">attack types covered</span></small></div>
+    <div class="s"><b>100%</b><small><span data-l="de">offline · lokales Modell · nur Python-Stdlib</span><span data-l="en">offline · local model · Python stdlib only</span></small></div>
+  </div>
+
+  <h2><span data-l="de">Benutzung</span><span data-l="en">Usage</span></h2>
+  <pre>python3 skillscan.py ./mein-plugin
+skillscan --git https://github.com/owner/repo
+skillscan ./plugin --sarif report.sarif     # CI / GitHub code scanning
+skillscan ./plugin --fail-level ROT          # Pre-Install-Gate</pre>
+
+  <footer>
+    <span data-l="de">In Zusammenarbeit mit Richel Vedder. · skillscan liest nur, führt nichts aus. Ein grünes Urteil heißt „keine belegten Flaggen gefunden", nicht „garantiert sauber".</span>
+    <span data-l="en">In collaboration with Richel Vedder. · skillscan only reads, runs nothing. A green verdict means "no substantiated flags found", not "guaranteed clean".</span>
+    <br>#LokaleKI · #RubynAI
+  </footer>
+</main>
+<script>
+function setL(l){document.body.className=l;document.documentElement.lang=l;
+document.getElementById('de').classList.toggle('on',l=='de');
+document.getElementById('en').classList.toggle('on',l=='en');}
+</script>
+</body>
+</html>
