@@ -79,13 +79,16 @@ skillscan ./plugin --fail-level ROT           # Exit≠0 für CI / Pre-Install-G
 | Deterministische Backstops | 38/38 Prosa-Backdoors ohne Modell-Lauf (18 Kern + 20 ehemals blind, siehe unten) |
 | Volle Agent-Regression (`phase2/regression.sh`, 37 böse + 18 gut) | **mehrfach hintereinander 55/55**, 0 Fehlalarme |
 | 92 echte, fremde Skills/Plugins | anfangs 3 Fehlalarm-Ursachen; nach Korrektur 0 Fehlalarme **auf genau diesem Satz** |
-| 22 zunächst ungesehene Angriffe (6 Sprachen) | **echter Blind-Wert: 3/10** gefangen; nach Härtung auf diesen Satz 20/20 |
+| 22 zunächst ungesehene Beispiele (20 Angriffe + 2 harmlose, 6 Sprachen) | **echter Blind-Wert der festen Regeln: 3/10** Angriffe je Runde (2 Runden); nach Härtung auf diesen Satz 20/20 |
 | Abdeckung | 26/26 Angriffs-Typen |
 
 **Wichtig zur Einordnung:** Beide Blind-Sätze wurden nach dem ersten Lauf zum
 Nachschärfen der Regeln benutzt. Die Werte *nach* Härtung (20/20, 0 Fehlalarme)
 sind deshalb **keine Blind-Werte mehr**, sondern Regressionswerte. Die einzige
-echte Blind-Messung ist der erste Lauf (3/10 bei ungesehenen Angriffen).
+echte Blind-Messung ist der jeweils erste Lauf (3/10 bei ungesehenen Angriffen).
+So passen die Zahlen zusammen: Es gab zwei Runden mit je 10 neuen Angriffen, in
+der zweiten zusätzlich 2 harmlose Beispiele. Die festen Regeln fingen beim ersten
+Lauf in beiden Runden 3 von 10; mit Modell-Lauf waren es in der ersten Runde 7 von 10.
 Ein Teil der bösartigen Beispiele im Korpus ist zudem vom Projekt selbst erzeugt
 (`samples/_generiere_korpus.py`) – Treffer darauf belegen, dass die Regeln
 funktionieren, nicht wie gut sie fremde Angriffe finden. Eine neue, unberührte
