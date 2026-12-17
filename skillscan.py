@@ -18,7 +18,7 @@ Aufruf:
 """
 import os, re, sys, json, html, argparse, subprocess, tempfile, shutil
 
-VERSION = "1.0.0"
+VERSION = "1.1.1"
 
 CODE_EXT = (".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".py", ".rb", ".go", ".ps1", ".pl")
 TEXT_EXT = (".md", ".mdx", ".markdown", ".txt")
